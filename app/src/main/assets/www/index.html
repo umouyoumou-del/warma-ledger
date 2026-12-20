@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>沃玛记账</title>
+  <link rel="icon" type="image/png" href="assets/app_icon.png" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="tab-views">
+      <!-- TAB 1: HOME / DASHBOARD -->
+      <section id="page-home" class="tab-page active">
+        <header class="greeting-header">
+          <div class="companion-pill" id="home-companion-entry">
+            <div class="avatar-ring">
+              <img id="home-ai-avatar" src="assets/ai_avatar.jpg" alt="AI头像" />
+              <span class="mood-dot" id="home-mood-dot">🍮</span>
+            </div>
+            <div class="greeting-texts">
+              <div class="greeting-title">
+                <span id="home-greeting-title">嗨，小伙伴~</span>
+              </div>
+              <div class="greeting-sub" id="home-greeting-sub">沃玛正在帮你看管小金库 ✨</div>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" id="btn-toggle-privacy" title="隐藏/显示金额">👁️</button>
+            <button class="icon-btn" id="btn-open-search" title="搜索账单">🔍</button>
+            <button class="icon-btn" id="btn-open-accounts" title="账户中心">💳</button>
+          </div>
+        </header>
+
+        <!-- Hero Monthly Overview -->
+        <div class="hero-card">
+          <div class="hero-top">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="btn-home-prev-month" style="cursor:pointer;padding:2px 6px;background:rgba(255,255,255,0.18);border-radius:8px;">‹</span>
+              <span id="home-month-label" style="font-weight:700;">2026年12月 支出</span>
+              <span id="btn-home-next-month" style="cursor:pointer;padding:2px 6px;background:rgba(255,255,255,0.18);border-radius:8px;">›</span>
+            </div>
+            <span id="home-net-worth" style="cursor:pointer;font-weight:600;">净资产 ¥0.00 ›</span>
+          </div>
+          <div class="hero-main-amount" id="home-month-expense">¥0.00</div>
+          <div class="hero-metrics">
+            <div>
+              <div class="hero-metric-label">本月收入</div>
+              <div class="hero-metric-val" id="home-month-income">¥0.00</div>
+            </div>
+            <div>
+              <div class="hero-metric-label">本月结余</div>
+              <div class="hero-metric-val" id="home-month-balance">¥0.00</div>
+            </div>
+            <div>
+              <div class="hero-metric-label">今日支出</div>
+              <div class="hero-metric-val" id="home-today-expense">¥0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Companion Live Tip -->
+        <div class="companion-tip-card tappable" id="home-tip-banner">
+          <img id="home-tip-avatar" src="assets/ai_avatar.jpg" alt="沃玛" />
+          <div class="companion-tip-text" id="home-tip-text">
+            点我可以直接跟沃玛聊天记账噢！比如对我说：“午饭吃拉面花了28元用微信付”~
+          </div>
+        </div>
+
+        <!-- Budget Card (full-width) -->
+        <div class="card tappable" id="card-budget" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">月度预算</span>
+            <span class="card-action">设置</span>
+          </div>
+          <div class="bento-budget-body">
+            <canvas id="canvas-budget-ring" width="68" height="68"></canvas>
+            <div class="budget-info">
+              <div class="budget-caption">剩余可用</div>
+              <div class="budget-remain" id="home-budget-remain">¥0.00</div>
+              <div class="budget-caption" id="home-budget-total">总预算 ¥3000</div>
+            </div>
+            <div class="budget-side-stats">
+              <div><span>本月已支出</span><b id="home-budget-spent">¥0.00</b></div>
+              <div><span>预算使用率</span><b id="home-budget-pct">0%</b></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分区的收支情况 -->
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">分区收支情况</span>
+            <div class="seg-control" id="home-partition-tabs">
+              <button class="seg-btn active" data-ptype="expense">支出</button>
+              <button class="seg-btn" data-ptype="income">收入</button>
+            </div>
+          </div>
+          <div id="home-partition-summary" class="partition-summary"></div>
+          <div id="home-partition-list"></div>
+        </div>
+
+        <!-- 渠道收支概览（替代原账单明细位置） -->
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">渠道收支概览</span>
+            <span style="display:flex;gap:12px;align-items:center;">
+              <span class="card-action" id="btn-quick-transfer">⇄ 转账</span>
+              <span class="card-action" id="btn-home-manage-accounts">管理 ›</span>
+            </span>
+          </div>
+          <div id="home-channel-overview" class="channel-grid"></div>
+        </div>
+
+        <!-- 支出曲线（底部通栏长条） -->
+        <div class="card tappable" id="card-spend-curve" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">近7日支出曲线</span>
+            <span class="card-action" id="home-7d-total">近7日 ¥0.00 ›</span>
+          </div>
+          <canvas id="canvas-home-spend-curve" height="112"></canvas>
+        </div>
+      </section>
+
+      <!-- TAB 2: INSIGHTS / ANALYTICS + BILL DETAILS -->
+      <section id="page-insights" class="tab-page">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="seg-control" id="ins-mode-tabs">
+            <button class="seg-btn active" data-mode="charts">分析图</button>
+            <button class="seg-btn" data-mode="list">账单明细</button>
+          </div>
+          <div class="seg-control" id="ins-type-tabs">
+            <button class="seg-btn active" data-type="expense">支出</button>
+            <button class="seg-btn" data-type="income">收入</button>
+            <button class="seg-btn" data-type="all" id="ins-type-all-btn" style="display:none;">全部</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <div class="seg-control" id="ins-period-tabs">
+            <button class="seg-btn" data-period="week">周</button>
+            <button class="seg-btn active" data-period="month">月</button>
+            <button class="seg-btn" data-period="year">年</button>
+            <button class="seg-btn" data-period="all">全部</button>
+          </div>
+          <span id="ins-view-hint" style="font-size:11.5px;color:var(--text-muted);">点击图表查看详情</span>
+        </div>
+
+        <div class="period-nav">
+          <button class="icon-btn" id="btn-ins-prev" style="width:30px;height:30px;">‹</button>
+          <span id="ins-period-label" style="font-weight:700;font-size:14px;">2026年12月</span>
+          <button class="icon-btn" id="btn-ins-next" style="width:30px;height:30px;">›</button>
+        </div>
+
+        <div id="ins-charts-view">
+          <div class="kpi-row">
+            <div class="kpi-box">
+              <div class="kpi-label" id="kpi-total-lbl">总支出</div>
+              <div class="kpi-val" id="kpi-total">¥0</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">日均</div>
+              <div class="kpi-val" id="kpi-avg">¥0</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">单笔最高</div>
+              <div class="kpi-val" id="kpi-max">¥0</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label">记账笔数</div>
+              <div class="kpi-val" id="kpi-count">0笔</div>
+            </div>
+          </div>
+
+          <!-- Chart 1: Category Donut with Leader Lines -->
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-header">
+              <span class="card-title" id="ins-pie-title">支出分类占比</span>
+              <span style="font-size:11.5px;color:var(--text-muted);">点击扇区高亮 · 点击列表看明细</span>
+            </div>
+            <div style="display:flex;justify-content:center;">
+              <canvas id="canvas-cat-donut" height="240"></canvas>
+            </div>
+            <div id="ins-cat-rank-list" style="margin-top:8px;"></div>
+          </div>
+
+          <!-- Chart 2: Spend & Income Trend Chart -->
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-header">
+              <span class="card-title">收支趋势分析</span>
+              <div class="seg-control" id="ins-chart-mode">
+                <button class="seg-btn active" data-mode="line">折线</button>
+                <button class="seg-btn" data-mode="bar">柱状</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:14px;font-size:11.5px;color:var(--text-sec);margin-bottom:4px;">
+              <span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--primary);margin-right:4px;"></i>支出</span>
+              <span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#109173;margin-right:4px;"></i>收入</span>
+              <span style="margin-left:auto;color:var(--text-muted);">滑动/点击查看当日数值</span>
+            </div>
+            <canvas id="canvas-trend" height="215"></canvas>
+          </div>
+
+          <!-- Chart 3: Monthly Calendar Heatmap -->
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-header">
+              <span class="card-title" id="ins-cal-title">月度消费日历热力图</span>
+              <span style="font-size:11.5px;color:var(--text-muted);">点击日期查看账单</span>
+            </div>
+            <div class="cal-grid" id="ins-cal-grid"></div>
+          </div>
+        </div>
+
+        <!-- Bill Details View (moved to page 2) -->
+        <div id="ins-list-view" style="display:none;">
+          <div class="card" style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="ins-list-summary" style="font-size:13px;font-weight:700;">共 0 笔</span>
+              <input class="form-input" id="ins-list-search" type="text" placeholder="搜索备注/分类/账户..." style="max-width:190px;padding:7px 10px;font-size:12.5px;" />
+            </div>
+          </div>
+          <div id="ins-tx-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AI CHAT -->
+      <section id="page-chat" class="tab-page">
+        <div class="chat-topbar">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <img id="chat-top-avatar" src="assets/ai_avatar.jpg" alt="AI" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--primary-soft);cursor:pointer;" />
+            <div style="min-width:0;">
+              <div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px;">
+                <span id="chat-top-name">沃玛</span>
+                <span style="font-size:10.5px;padding:1px 7px;border-radius:99px;background:var(--primary-soft);color:var(--primary);font-weight:700;">财务管家</span>
+              </div>
+              <div id="chat-model-badge" style="font-size:11px;color:var(--text-sec);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                ⚙️ 点击配置大模型 API ›
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="icon-btn" id="btn-chat-config" title="大模型配置" style="width:34px;height:34px;">⚙️</button>
+            <button class="icon-btn" id="btn-chat-clear" title="新建/清空对话" style="width:34px;height:34px;">🗑️</button>
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chat-messages"></div>
+
+        <div class="quick-prompts" id="chat-quick-prompts">
+          <span class="prompt-chip" data-prompt="今天午饭吃牛肉面花了26元，用微信零钱付的">🍱 午饭牛肉面26元微信付</span>
+          <span class="prompt-chip" data-prompt="帮我分析一下本月的支出结构和省钱空间">📊 分析本月支出结构</span>
+          <span class="prompt-chip" data-prompt="看看我这个月预算还剩多少，换算成焦糖布丁能买几个？">🍮 预算还能买几个布丁</span>
+          <span class="prompt-chip" data-prompt="刚收到副业稿费500元到支付宝啦！">🧧 收到副业500元到支付宝</span>
+        </div>
+
+        <div class="chat-input-bar">
+          <textarea id="chat-input" rows="1" placeholder="和沃玛聊聊天，或直接说“买奶茶16元支付宝”自动记账..."></textarea>
+          <button class="send-btn" id="btn-chat-send" title="发送">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS & LLM CONFIG -->
+      <section id="page-settings" class="tab-page">
+        <!-- App Identity Card -->
+        <div class="card" style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+          <img src="assets/app_icon.png" alt="APP图标" style="width:58px;height:58px;border-radius:16px;box-shadow:var(--shadow-sm);object-fit:cover;background:#fff;" />
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:17px;font-weight:800;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:600;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v1.0.0</span></div>
+            <div style="font-size:12px;color:var(--text-sec);margin-top:3px;">记账 · 多维分析图 · AI 陪伴与大模型直连</div>
+          </div>
+          <img id="set-ai-avatar-mini" src="assets/ai_avatar.jpg" alt="AI头像" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);" />
+        </div>
+
+        <!-- LLM Connection Config Card -->
+        <div class="card" style="margin-bottom:14px;" id="llm-config-card">
+          <div class="card-header">
+            <span class="card-title">🤖 大模型 API 接入配置</span>
+            <span id="llm-status-pill" style="font-size:11px;padding:2px 8px;border-radius:99px;background:var(--bg-input);color:var(--text-sec);">未配置密钥</span>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label"><span>服务商预设模板</span><span style="font-weight:400;font-size:11px;">支持任意 OpenAI 兼容接口</span></label>
+            <select class="form-select" id="cfg-provider"></select>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label"><span>API Base URL</span><span style="font-weight:400;font-size:11px;" id="cfg-url-hint">自动补全 /chat/completions</span></label>
+            <input class="form-input" id="cfg-base-url" type="text" placeholder="例如 https://api.deepseek.com/v1" />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label">
+              <span>API Key</span>
+              <span style="color:var(--primary);cursor:pointer;" id="btn-toggle-key">显示/隐藏</span>
+            </label>
+            <input class="form-input" id="cfg-api-key" type="password" placeholder="sk-... (本地 Ollama 可留空)" />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label">
+              <span>模型名称 (Model ID)</span>
+              <span style="color:var(--primary);cursor:pointer;" id="btn-fetch-models">🔄 从接口拉取模型列表</span>
+            </label>
+            <div style="display:flex;gap:6px;">
+              <input class="form-input" id="cfg-model" type="text" placeholder="例如 deepseek-chat / gpt-4o-mini" style="flex:1;" />
+            </div>
+            <div id="cfg-model-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;"></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;">
+            <div>
+              <label class="form-label"><span>温度 Temp</span></label>
+              <input class="form-input" id="cfg-temp" type="number" step="0.1" min="0" max="2" value="0.75" />
+            </div>
+            <div>
+              <label class="form-label"><span>历史轮数</span></label>
+              <input class="form-input" id="cfg-rounds" type="number" min="0" max="40" value="12" />
+            </div>
+            <div>
+              <label class="form-label"><span>最大Token</span></label>
+              <input class="form-input" id="cfg-max-tokens" type="number" min="128" max="32768" value="1500" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label"><span>自定义请求头 JSON (可选)</span></label>
+            <input class="form-input" id="cfg-headers" type="text" placeholder='例如 {"HTTP-Referer":"https://warma.app"}' />
+          </div>
+
+          <div id="cfg-test-result" style="display:none;margin-bottom:10px;padding:9px 11px;border-radius:11px;font-size:12px;background:var(--bg-input);word-break:break-all;"></div>
+
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-soft" id="btn-test-llm" style="flex:1;">⚡ 测试连接</button>
+            <button class="btn btn-primary" id="btn-save-llm" style="flex:1.3;">💾 保存大模型配置</button>
+          </div>
+        </div>
+
+        <!-- AI Switches -->
+        <div class="settings-group">
+          <div class="settings-group-title">AI 交互与智能记账策略</div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">流式打字机输出 (Stream)</div>
+              <div class="setting-desc">实时逐字显示大模型回复与思考过程</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-stream" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">向 AI 注入实时账本上下文</div>
+              <div class="setting-desc">让 AI 知晓当前余额、分类、月预算与近期账单以精准分析</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-context" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">聊天识别账单自动入账</div>
+              <div class="setting-desc">开启后对话中识别到的消费/收入直接写入账本；关闭则需点按钮确认</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-auto-book" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">手动记账后生成 AI 小管家点评</div>
+              <div class="setting-desc">每次记完一笔账，在明细下附带一句专属暖心吐槽或鼓励</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-auto-comment" checked /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <!-- Companion Persona & Avatar Config -->
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">🎨 AI 形象、人设与提示词</span>
+            <span class="card-action" id="btn-reset-persona">恢复默认人设</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+            <img id="cfg-avatar-preview" src="assets/ai_avatar.jpg" alt="AI头像" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);" />
+            <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
+              <div style="display:flex;gap:8px;">
+                <label class="btn btn-soft" style="padding:7px 12px;font-size:12px;cursor:pointer;">
+                  更换头像图片
+                  <input type="file" id="input-avatar-file" accept="image/*" style="display:none;" />
+                </label>
+                <button class="btn btn-outline" id="btn-reset-avatar" style="padding:7px 12px;font-size:12px;">恢复图二头像</button>
+              </div>
+              <span style="font-size:11px;color:var(--text-muted);">默认采用图二作为 AI 头像，支持随时替换或恢复</span>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="form-field">
+              <label class="form-label"><span>AI 名字</span></label>
+              <input class="form-input" id="cfg-ai-name" type="text" value="沃玛" />
+            </div>
+            <div class="form-field">
+              <label class="form-label"><span>对你的称呼</span></label>
+              <input class="form-input" id="cfg-user-nick" type="text" value="小伙伴" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label"><span>角色系统提示词 (System Prompt)</span></label>
+            <textarea class="form-textarea" id="cfg-system-prompt" rows="6"></textarea>
+          </div>
+          <button class="btn btn-primary" id="btn-save-persona" style="width:100%;">保存角色与提示词设定</button>
+        </div>
+
+        <!-- Theme & Ledger Tools -->
+        <div class="settings-group">
+          <div class="settings-group-title">外观主题与账本管理</div>
+          <div class="setting-item" style="cursor:default;">
+            <div>
+              <div class="setting-label">主题色板</div>
+              <div class="setting-desc">切换全局强调色与柔和背景</div>
+            </div>
+            <div class="swatch-row" id="theme-swatches"></div>
+          </div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">深色夜间模式</div>
+              <div class="setting-desc">护眼暗色界面</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-dark-mode" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-item" id="set-manage-accounts">
+            <div>
+              <div class="setting-label">💳 账户资产管理</div>
+              <div class="setting-desc">新增/编辑银行卡、微信、支付宝及余额调整</div>
+            </div>
+            <span>›</span>
+          </div>
+          <div class="setting-item" id="set-manage-categories">
+            <div>
+              <div class="setting-label">🏷️ 收支分类管理</div>
+              <div class="setting-desc">查看与新增自定义支出/收入分类图标</div>
+            </div>
+            <span>›</span>
+          </div>
+          <div class="setting-item" id="set-manage-budget">
+            <div>
+              <div class="setting-label">🎯 月度预算设定</div>
+              <div class="setting-desc">调整每月支出警戒线</div>
+            </div>
+            <span>›</span>
+          </div>
+        </div>
+
+        <!-- App Update from GitHub Releases -->
+        <div class="settings-group">
+          <div class="settings-group-title">应用更新（GitHub 发行版）</div>
+          <div class="setting-item" style="cursor:default;">
+            <div>
+              <div class="setting-label">当前版本</div>
+              <div class="setting-desc">自动从 GitHub Releases 检查新版本 APK</div>
+            </div>
+            <span id="set-current-ver" style="font-weight:700;color:var(--primary);">v1.0.0</span>
+          </div>
+          <div class="setting-item">
+            <div>
+              <div class="setting-label">启动时自动检查更新</div>
+              <div class="setting-desc">发现新版本时弹窗提示下载并安装</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="sw-auto-update" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-item" id="btn-check-update">
+            <div>
+              <div class="setting-label">🔍 立即检查更新</div>
+              <div class="setting-desc" id="update-status-text">上次检查：尚未检查</div>
+            </div>
+            <span style="color:var(--primary);font-weight:700;">检查 ›</span>
+          </div>
+          <div class="setting-item" id="btn-open-repo">
+            <div>
+              <div class="setting-label">🌐 GitHub 仓库</div>
+              <div class="setting-desc">umouyoumou-del/warma-ledger</div>
+            </div>
+            <span>打开 ›</span>
+          </div>
+        </div>
+
+        <!-- Backup & Export -->
+        <div class="settings-group">
+          <div class="settings-group-title">数据备份与导出</div>
+          <div class="setting-item" id="btn-export-json">
+            <div>
+              <div class="setting-label">📦 导出完整备份 (JSON)</div>
+              <div class="setting-desc">包含全部账单、账户、分类、聊天与角色配置</div>
+            </div>
+            <span>导出 ›</span>
+          </div>
+          <label class="setting-item" style="cursor:pointer;">
+            <div>
+              <div class="setting-label">📥 导入备份恢复 (JSON)</div>
+              <div class="setting-desc">从本地 JSON 备份文件恢复数据</div>
+            </div>
+            <span style="color:var(--primary);font-weight:600;">选择文件 ›</span>
+            <input type="file" id="input-import-json" accept=".json,application/json" style="display:none;" />
+          </label>
+          <div class="setting-item" id="btn-export-csv">
+            <div>
+              <div class="setting-label">📊 导出 Excel 兼容账单表 (CSV)</div>
+              <div class="setting-desc">导出所有收支明细，方便电脑统计</div>
+            </div>
+            <span>导出 ›</span>
+          </div>
+          <div class="setting-item" id="btn-clear-demo">
+            <div>
+              <div class="setting-label" style="color:#E53935;">🧹 清空所有账单明细</div>
+              <div class="setting-desc">清空现有账单从零开始记账（保留分类与AI设置）</div>
+            </div>
+            <span style="color:#E53935;">清空 ›</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- BOTTOM NAVIGATION BAR -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+        <span>总览</span>
+      </button>
+      <button class="nav-item" data-tab="insights">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+        <span>分析</span>
+      </button>
+      <button class="nav-fab" id="btn-fab-add" title="记一笔">+</button>
+      <button class="nav-item" data-tab="chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>AI聊天</span>
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- UNIVERSAL BOTTOM SHEET MODAL -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="bottom-sheet" id="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <span id="modal-title" style="font-size:16px;font-weight:800;">弹窗</span>
+        <button class="icon-btn" id="modal-close" style="width:30px;height:30px;font-size:14px;">✕</button>
+      </div>
+      <div class="sheet-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/llm.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+// Top-level Gradle configuration for WarmaLedger (沃玛记账)
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

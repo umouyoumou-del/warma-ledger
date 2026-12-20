@@ -1,0 +1,17 @@
+# Build outputs
+*.apk
+*.aab
+build/
+dist/
+.gradle/
+
+# Signing keys (keep local, do not publish)
+*.jks
+*.keystore
+warma-release.jks
+
+# Python / OS junk
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
