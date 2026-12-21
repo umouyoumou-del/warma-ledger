@@ -87,6 +87,15 @@
           </div>
         </div>
 
+        <!-- 支出曲线（底部通栏长条） -->
+        <div class="card tappable" id="card-spend-curve" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">近7日支出曲线</span>
+            <span class="card-action" id="home-7d-total">近7日 ¥0.00 ›</span>
+          </div>
+          <canvas id="canvas-home-spend-curve" height="112"></canvas>
+        </div>
+        
         <!-- 分区的收支情况 -->
         <div class="card" style="margin-bottom:14px;">
           <div class="card-header">
@@ -110,15 +119,6 @@
             </span>
           </div>
           <div id="home-channel-overview" class="channel-grid"></div>
-        </div>
-
-        <!-- 支出曲线（底部通栏长条） -->
-        <div class="card tappable" id="card-spend-curve" style="margin-bottom:14px;">
-          <div class="card-header">
-            <span class="card-title">近7日支出曲线</span>
-            <span class="card-action" id="home-7d-total">近7日 ¥0.00 ›</span>
-          </div>
-          <canvas id="canvas-home-spend-curve" height="112"></canvas>
         </div>
       </section>
 
@@ -455,19 +455,23 @@
         <div class="card" style="margin-bottom:14px;" id="llm-config-card">
           <div class="form-field">
             <label class="form-label"><span>服务预设</span><span style="font-weight:400;font-size:11px;">支持任意 OpenAI 兼容接口</span></label>
+            <select class="form-select" id="cfg-provider" style="flex:1;min-width:0;"></select>
             <div class="preset-toolbar">
-              <select class="form-select" id="cfg-provider" style="flex:1;min-width:0;"></select>
               <button class="preset-icon-btn" id="btn-preset-new" type="button" title="新建空白自定义配置">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <span>新建</span>
               </button>
               <button class="preset-icon-btn" id="btn-preset-save" type="button" title="保存为预设 / 更新已存预设">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>保存</span>
               </button>
               <button class="preset-icon-btn" id="btn-preset-rename" type="button" title="重命名自定义预设">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>命名</span>
               </button>
-              <button class="preset-icon-btn" id="btn-preset-delete" type="button" title="删除自定义预设">
+              <button class="preset-icon-btn" id="btn-preset-delete" type="button" title="删除自定义预设" style="color: #E85D56;">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                <span>删除</span>
               </button>
             </div>
             <div class="form-hint">预设会保存并应用服务地址、API Key 与模型名称。</div>

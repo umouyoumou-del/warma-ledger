@@ -453,6 +453,7 @@
   }
 
   function renderHome() {
+    document.getElementById('btn-fab-add').style.margin = '-32px auto 0';
     syncAvatars();
     const { year, month, ym } = getTargetYearMonth(homeMonthOffset);
     const todayStr = DATA.fmtDate(new Date());
@@ -848,6 +849,7 @@
   }
 
   function renderInsights() {
+    document.getElementById('btn-fab-add').style.margin = '-32px auto 0';
     const range = getInsightsRange();
     document.getElementById('ins-period-label').textContent = range.label;
     document.getElementById('btn-ins-prev').style.visibility = insState.period === 'all' ? 'hidden' : 'visible';
@@ -1426,6 +1428,7 @@
 
   // ================= AI CHAT & CONVERSATIONAL BOOKKEEPING =================
   function renderChat() {
+    document.getElementById('btn-fab-add').style.margin = '0 auto';
     syncAvatars();
     const hasKey = !!(state.ai.apiKey || /127\.0\.0\.1|localhost|192\.168\./.test(state.ai.baseUrl || ''));
     const badge = document.getElementById('chat-model-badge');
@@ -1601,7 +1604,7 @@
     if (!text) return;
     if (customPrompt == null) {
       input.value = '';
-      input.style.height = '40px';
+      input.style.height = '54px';
     }
 
     haptic(10);
@@ -1702,6 +1705,7 @@
   }
 
   function renderSettings() {
+    document.getElementById('btn-fab-add').style.margin = '-32px auto 0';
     syncAvatars();
     const curVer = getAppVersion();
     const verBadge = document.getElementById('set-app-version-badge');
@@ -2214,7 +2218,7 @@
           <div style="font-size:11.5px;opacity:0.88;">实时主题色预览</div>
           <div style="font-size:18px;font-weight:800;letter-spacing:0.4px;margin-top:2px;" id="cp-preview-hex">${escapeHtml(currentHex)}</div>
         </div>
-        <span id="cp-preview-badge" style="padding:5px 11px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(255,255,255,0.92);">沃玛专属色 ✨</span>
+        <span id="cp-preview-badge" style="padding:5px 11px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(255,255,255,0.92);">自定主题色 ✨</span>
       </div>
 
       <div class="cp-sv-wrap" id="cp-sv-wrap">
@@ -3049,7 +3053,7 @@
     URL.revokeObjectURL(url);
     showToast('文件已触发下载');
   }
-
+  
   function refreshActiveView() {
     if (activeTab === 'home') renderHome();
     else if (activeTab === 'insights') renderInsights();
