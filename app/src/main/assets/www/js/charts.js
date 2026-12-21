@@ -3,14 +3,18 @@ window.WARMA_CHARTS = (function () {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const w = cssWidth || canvas.clientWidth || 300;
     const h = cssHeight || canvas.clientHeight || 180;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+    }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    return { ctx, w, h };
+    return { ctx, w, h, dpr };
   }
 
   function hexToRgba(hex, alpha) {
@@ -267,15 +271,115 @@ window.WARMA_CHARTS = (function () {
     return -1;
   }
 
+  function renderTrendScrubberOverlay(canvas, lineX, activeIdx) {
+    const m = canvas && canvas.__trendMeta;
+    const base = canvas && canvas.__trendBaseCanvas;
+    if (!m || !base) return;
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(base, 0, 0);
+    ctx.restore();
+    ctx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);
+
+    if (activeIdx == null || activeIdx < 0 || activeIdx >= m.n) return;
+    const pointX = m.mode === 'bar'
+      ? (m.padL + ((activeIdx + 0.5) / m.n) * m.plotW)
+      : (m.padL + (m.n > 1 ? (activeIdx / (m.n - 1)) * m.plotW : m.plotW / 2));
+    const ax = (typeof lineX === 'number' && !isNaN(lineX))
+      ? Math.max(m.padL, Math.min(m.padL + m.plotW, lineX))
+      : pointX;
+
+    // Smooth vertical dashed cursor line
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([3.5, 3.5]);
+    ctx.strokeStyle = m.secColor;
+    ctx.lineWidth = 1.15;
+    ctx.moveTo(ax, m.padT);
+    ctx.lineTo(ax, m.padT + m.plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    // Highlight active data points on curves
+    const expVal = m.expSeries[activeIdx] || 0;
+    const incVal = m.incSeries[activeIdx] || 0;
+    const ey = m.padT + m.plotH - (Math.max(0, expVal) / m.maxVal) * m.plotH;
+    const iy = m.padT + m.plotH - (Math.max(0, incVal) / m.maxVal) * m.plotH;
+
+    if (m.mode !== 'bar') {
+      // Income highlight dot
+      if (incVal > 0) {
+        ctx.beginPath();
+        ctx.fillStyle = hexToRgba(m.incomeColor, 0.22);
+        ctx.arc(pointX, iy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.arc(pointX, iy, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.strokeStyle = m.incomeColor;
+        ctx.lineWidth = 2;
+        ctx.arc(pointX, iy, 3.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Expense highlight dot
+      ctx.beginPath();
+      ctx.fillStyle = hexToRgba(m.primary, 0.24);
+      ctx.arc(pointX, ey, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.arc(pointX, ey, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.strokeStyle = m.primary;
+      ctx.lineWidth = 2.2;
+      ctx.arc(pointX, ey, 3.6, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const slotW = m.plotW / m.n;
+      ctx.fillStyle = hexToRgba(m.primary, 0.08);
+      roundRectFill(ctx, pointX - slotW * 0.46, m.padT, slotW * 0.92, m.plotH, 4);
+    }
+
+    // Floating Tooltip Pill following finger smoothly
+    const tipTxt = `${m.labels[activeIdx]}  支¥${expVal.toFixed(1)}  收¥${incVal.toFixed(1)}`;
+    ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
+    const tw = ctx.measureText(tipTxt).width + 16;
+    const tx = Math.max(m.padL, Math.min(m.w - m.padR - tw, ax - tw / 2));
+    ctx.fillStyle = m.textColor;
+    roundRectFill(ctx, tx, 3, tw, 20, 10);
+    ctx.fillStyle = m.tooltipText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tipTxt, tx + 8, 13);
+  }
+
   function drawTrendChart(canvas, labels, expSeries, incSeries, mode, activeIdx, opts) {
     if (!canvas) return;
     const parentW = canvas.parentElement ? canvas.parentElement.clientWidth - 8 : 320;
-    const { ctx, w, h } = setupCanvas(canvas, Math.max(270, parentW), 215);
+    const { w, h, dpr } = setupCanvas(canvas, Math.max(270, parentW), 215);
     const primary = (opts && opts.primary) || '#E85D56';
     const incomeColor = '#109173';
     const textColor = (opts && opts.textColor) || '#2B211F';
     const secColor = (opts && opts.secColor) || '#7A6A66';
     const gridColor = (opts && opts.gridColor) || 'rgba(140,130,130,0.14)';
+    const tooltipText = (opts && opts.tooltipText) || '#FFFFFF';
+
+    if (!canvas.__trendBaseCanvas) {
+      canvas.__trendBaseCanvas = document.createElement('canvas');
+    }
+    const baseCanvas = canvas.__trendBaseCanvas;
+    if (baseCanvas.width !== canvas.width || baseCanvas.height !== canvas.height) {
+      baseCanvas.width = canvas.width;
+      baseCanvas.height = canvas.height;
+    }
+    const bctx = baseCanvas.getContext('2d');
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.clearRect(0, 0, w, h);
 
     const padL = 42;
     const padR = 14;
@@ -288,23 +392,23 @@ window.WARMA_CHARTS = (function () {
     const maxVal = Math.max(...expSeries, ...incSeries, 50) * 1.15;
 
     // Horizontal grid lines & Y labels
-    ctx.font = '500 10px -apple-system, "PingFang SC", sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
+    bctx.font = '500 10px -apple-system, "PingFang SC", sans-serif';
+    bctx.textAlign = 'right';
+    bctx.textBaseline = 'middle';
     for (let i = 0; i <= 3; i++) {
       const ratio = i / 3;
       const y = padT + plotH - ratio * plotH;
-      ctx.beginPath();
-      ctx.strokeStyle = gridColor;
-      ctx.lineWidth = 1;
-      ctx.moveTo(padL, y);
-      ctx.lineTo(w - padR, y);
-      ctx.stroke();
+      bctx.beginPath();
+      bctx.strokeStyle = gridColor;
+      bctx.lineWidth = 1;
+      bctx.moveTo(padL, y);
+      bctx.lineTo(w - padR, y);
+      bctx.stroke();
 
       const v = maxVal * ratio;
       const lbl = v >= 10000 ? (v / 1000).toFixed(0) + 'k' : (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.round(v).toString());
-      ctx.fillStyle = secColor;
-      ctx.fillText(lbl, padL - 6, y);
+      bctx.fillStyle = secColor;
+      bctx.fillText(lbl, padL - 6, y);
     }
 
     const xAt = (i) => padL + (n > 1 ? (i / (n - 1)) * plotW : plotW / 2);
@@ -315,15 +419,15 @@ window.WARMA_CHARTS = (function () {
     const nonZeroExp = expSeries.reduce((a, b) => a + b, 0) / Math.max(1, n);
     if (nonZeroExp > 0) {
       const ay = yAt(nonZeroExp);
-      ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.strokeStyle = hexToRgba(primary, 0.42);
-      ctx.lineWidth = 1.1;
-      ctx.moveTo(padL, ay);
-      ctx.lineTo(w - padR, ay);
-      ctx.stroke();
-      ctx.restore();
+      bctx.save();
+      bctx.setLineDash([4, 4]);
+      bctx.beginPath();
+      bctx.strokeStyle = hexToRgba(primary, 0.42);
+      bctx.lineWidth = 1.1;
+      bctx.moveTo(padL, ay);
+      bctx.lineTo(w - padR, ay);
+      bctx.stroke();
+      bctx.restore();
     }
 
     if (mode === 'bar') {
@@ -334,58 +438,38 @@ window.WARMA_CHARTS = (function () {
         const eh = (expSeries[i] / maxVal) * plotH;
         const ih = (incSeries[i] / maxVal) * plotH;
         if (eh > 0.5) {
-          ctx.fillStyle = primary;
-          roundRectFill(ctx, cx - barW - 1, padT + plotH - eh, barW, eh, 3);
+          bctx.fillStyle = primary;
+          roundRectFill(bctx, cx - barW - 1, padT + plotH - eh, barW, eh, 3);
         }
         if (ih > 0.5) {
-          ctx.fillStyle = incomeColor;
-          roundRectFill(ctx, cx + 1, padT + plotH - ih, barW, ih, 3);
+          bctx.fillStyle = incomeColor;
+          roundRectFill(bctx, cx + 1, padT + plotH - ih, barW, ih, 3);
         }
       }
     } else {
-      // Income curve
-      drawSmoothSeries(ctx, n, xAt, yAt, incSeries, incomeColor, padT + plotH, 0.14);
-      // Expense curve
-      drawSmoothSeries(ctx, n, xAt, yAt, expSeries, primary, padT + plotH, 0.24);
+      drawSmoothSeries(bctx, n, xAt, yAt, incSeries, incomeColor, padT + plotH, 0.14);
+      drawSmoothSeries(bctx, n, xAt, yAt, expSeries, primary, padT + plotH, 0.24);
     }
 
     // X-axis labels
     const step = Math.max(1, Math.ceil(n / 7));
-    ctx.fillStyle = secColor;
-    ctx.font = '500 10px -apple-system, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
+    bctx.fillStyle = secColor;
+    bctx.font = '500 10px -apple-system, "PingFang SC", sans-serif';
+    bctx.textAlign = 'center';
+    bctx.textBaseline = 'top';
     for (let i = 0; i < n; i += step) {
       const lx = mode === 'bar' ? barCenterAt(i) : xAt(i);
-      ctx.fillText(labels[i], lx, padT + plotH + 7);
-    }
-
-    // Active Scrubber Tooltip
-    if (activeIdx != null && activeIdx >= 0 && activeIdx < n) {
-      const ax = mode === 'bar' ? barCenterAt(activeIdx) : xAt(activeIdx);
-      ctx.save();
-      ctx.beginPath();
-      ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = secColor;
-      ctx.lineWidth = 1;
-      ctx.moveTo(ax, padT);
-      ctx.lineTo(ax, padT + plotH);
-      ctx.stroke();
-      ctx.restore();
-
-      const tipTxt = `${labels[activeIdx]}  支¥${expSeries[activeIdx].toFixed(1)}  收¥${incSeries[activeIdx].toFixed(1)}`;
-      ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
-      const tw = ctx.measureText(tipTxt).width + 16;
-      const tx = Math.max(padL, Math.min(w - padR - tw, ax - tw / 2));
-      ctx.fillStyle = textColor;
-      roundRectFill(ctx, tx, 3, tw, 20, 10);
-      ctx.fillStyle = (opts && opts.tooltipText) || '#FFFFFF';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(tipTxt, tx + 8, 13);
+      bctx.fillText(labels[i], lx, padT + plotH + 7);
     }
 
     canvas.__trendGeometry = { padL, plotW, n, mode };
+    canvas.__trendMeta = {
+      w, h, dpr, padL, padR, padT, padB, plotW, plotH, n, mode,
+      labels, expSeries, incSeries, maxVal,
+      primary, incomeColor, textColor, secColor, tooltipText
+    };
+
+    renderTrendScrubberOverlay(canvas, null, activeIdx);
   }
 
   function drawSmoothSeries(ctx, n, xAt, yAt, series, color, baseLineY, fillAlpha) {
@@ -463,6 +547,20 @@ window.WARMA_CHARTS = (function () {
       ? Math.floor(rel * g.n)
       : Math.round(rel * Math.max(1, g.n - 1));
     return Math.max(0, Math.min(g.n - 1, idx));
+  }
+
+  function scrubTrendChart(canvas, clientX, snapToPoint) {
+    const g = canvas && canvas.__trendGeometry;
+    if (!g || g.n < 1) return null;
+    const rect = canvas.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const clampedX = Math.max(g.padL, Math.min(g.padL + g.plotW, localX));
+    const rel = (clampedX - g.padL) / Math.max(1, g.plotW);
+    const idx = Math.max(0, Math.min(g.n - 1, g.mode === 'bar'
+      ? Math.floor(rel * g.n)
+      : Math.round(rel * Math.max(1, g.n - 1))));
+    renderTrendScrubberOverlay(canvas, snapToPoint ? null : clampedX, idx);
+    return idx;
   }
 
   function drawSpendCurve(canvas, labels, values, opts) {
@@ -588,6 +686,7 @@ window.WARMA_CHARTS = (function () {
     hitTestCategoryDonut,
     drawTrendChart,
     hitTestTrendIndex,
+    scrubTrendChart,
     drawSpendCurve
   };
 })();

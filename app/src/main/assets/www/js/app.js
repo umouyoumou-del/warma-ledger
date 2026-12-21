@@ -1,9 +1,63 @@
 (function () {
   const STORAGE_KEY = 'warma_ledger_state_v1';
+  const DIAG_STORAGE_KEY = 'warma_diag_logs_v1';
+  const DIAG_RETENTION_MS = 7 * 24 * 3600 * 1000;
   const DATA = window.WARMA_DATA;
   const CHARTS = window.WARMA_CHARTS;
   const LLM = window.WARMA_LLM;
-  const APP_VERSION_FALLBACK = '1.0.0';
+
+  function sanitizeDiagText(input) {
+    return String(input == null ? '' : input)
+      .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, 'Bearer [REDACTED]')
+      .replace(/sk-[A-Za-z0-9_\-]{6,}/gi, 'sk-[REDACTED]')
+      .replace(/((?:api[_\-]?key|token|secret|password|authorization)\s*[:=]\s*["']?)[^\s,"';&]+/gi, '$1[REDACTED]')
+      .replace(/\?[^\s"')]+/g, '?[QUERY_REDACTED]')
+      .slice(0, 320);
+  }
+
+  function loadDiagLogs7d() {
+    try {
+      const raw = localStorage.getItem(DIAG_STORAGE_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      const cutoff = Date.now() - DIAG_RETENTION_MS;
+      return arr.filter(x => x && Number(x.ts) >= cutoff).slice(-160);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function recordDiagLog(level, category, message) {
+    try {
+      const logs = loadDiagLogs7d();
+      logs.push({
+        ts: Date.now(),
+        level: String(level || 'info').toUpperCase(),
+        cat: String(category || 'app'),
+        msg: sanitizeDiagText(message)
+      });
+      localStorage.setItem(DIAG_STORAGE_KEY, JSON.stringify(logs.slice(-160)));
+    } catch (_) {}
+  }
+  window.__warmaDiagLog = recordDiagLog;
+
+  window.addEventListener('error', function (e) {
+    recordDiagLog('ERROR', 'runtime', (e && e.message ? e.message : 'Script error') + (e && e.lineno ? ' @L' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    const r = e && e.reason;
+    recordDiagLog('ERROR', 'promise', r && r.message ? r.message : String(r || 'Unhandled rejection'));
+  });
+
+  function formatBytes(bytes) {
+    const n = Math.max(0, Number(bytes || 0));
+    if (n === 0) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+  const APP_VERSION_FALLBACK = '1.0.1';
   const GITHUB_REPO = 'umouyoumou-del/warma-ledger';
   const GITHUB_RELEASES_API = 'https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest';
   const GITHUB_REPO_URL = 'https://github.com/' + GITHUB_REPO;
@@ -17,6 +71,7 @@
       budget: { monthly: 3500 },
       theme: {
         presetId: 'warma_coral',
+        customColor: '',
         darkMode: false,
         hideAmounts: false
       },
@@ -28,6 +83,8 @@
       },
       ai: {
         provider: 'deepseek',
+        activePresetId: '',
+        savedPresets: [],
         baseUrl: 'https://api.deepseek.com/v1',
         apiKey: '',
         model: 'deepseek-chat',
@@ -51,7 +108,7 @@
           id: 'welcome_1',
           role: 'assistant',
           thought: '',
-          reply: '嗨嗨！我是你的专属财务小管家沃玛~ 🍮\n不管是日常记账、看图表分析花销，还是直接发消息对我说“今天午饭拉面26元用微信付”，我都能帮你整整齐齐记下来！\n（前往右下角「设置」即可接入 DeepSeek / OpenAI / Gemini / 硅基流动 / 本地 Ollama 等任意大模型 API 噢~）',
+          reply: '嗨嗨！我是你的专属财务小管家沃玛~ 🍮\n不管是日常记账、看图表分析花销，还是直接发消息对我说“今天午饭拉面26元用微信付”，我都能帮你整整齐齐记下来！\n（前往右下角「设置 → AI 服务配置」即可接入 DeepSeek / OpenAI / Gemini / 硅基流动 / 本地 Ollama 等任意大模型 API 与自定义人设噢~）',
           accounting: [],
           ts: now.getTime()
         }
@@ -61,6 +118,7 @@
 
   let state = loadState();
   let activeTab = 'home';
+  let aiConfigOpen = false;
   let homeMonthOffset = 0;
   let homePartitionType = 'expense';
   let latestReleaseInfo = null;
@@ -90,7 +148,11 @@
         budget: { ...def.budget, ...(parsed.budget || {}) },
         theme: { ...def.theme, ...(parsed.theme || {}) },
         companion: { ...def.companion, ...(parsed.companion || {}) },
-        ai: { ...def.ai, ...(parsed.ai || {}) },
+        ai: {
+          ...def.ai,
+          ...(parsed.ai || {}),
+          savedPresets: Array.isArray(parsed.ai && parsed.ai.savedPresets) ? parsed.ai.savedPresets : []
+        },
         update: { ...def.update, ...(parsed.update || {}) },
         accounts: Array.isArray(parsed.accounts) && parsed.accounts.length ? parsed.accounts : def.accounts,
         categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : def.categories,
@@ -148,22 +210,113 @@
       .replace(/"/g, '&quot;');
   }
 
+  function normalizeHex(raw) {
+    if (!raw) return null;
+    const s = String(raw).trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(s)) {
+      return '#' + s.split('').map(c => c + c).join('').toUpperCase();
+    }
+    if (/^[0-9a-fA-F]{6}$/.test(s)) {
+      return '#' + s.toUpperCase();
+    }
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const c = (normalizeHex(hex) || '#E85D56').slice(1);
+    const n = parseInt(c, 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    return '#' + [clamp(r), clamp(g), clamp(b)].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+
+  function mixHex(hexA, hexB, weightB) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    const w = Math.max(0, Math.min(1, weightB));
+    return rgbToHex(
+      a.r + (b.r - a.r) * w,
+      a.g + (b.g - a.g) * w,
+      a.b + (b.b - a.b) * w
+    );
+  }
+
+  function isLightHex(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.72;
+  }
+
+  function rgbToHsv(r, g, b) {
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+      else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+      else h = ((rn - gn) / d + 4) * 60;
+    }
+    const s = max === 0 ? 0 : d / max;
+    return { h, s, v: max };
+  }
+
+  function hsvToRgb(h, s, v) {
+    const hh = ((Number(h) % 360) + 360) % 360;
+    const c = v * s;
+    const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+    const m = v - c;
+    let r1 = 0, g1 = 0, b1 = 0;
+    if (hh < 60) { r1 = c; g1 = x; }
+    else if (hh < 120) { r1 = x; g1 = c; }
+    else if (hh < 180) { g1 = c; b1 = x; }
+    else if (hh < 240) { g1 = x; b1 = c; }
+    else if (hh < 300) { r1 = x; b1 = c; }
+    else { r1 = c; b1 = x; }
+    return {
+      r: Math.round((r1 + m) * 255),
+      g: Math.round((g1 + m) * 255),
+      b: Math.round((b1 + m) * 255)
+    };
+  }
+
+  function buildCustomThemePreset(hex) {
+    const base = normalizeHex(hex) || '#E85D56';
+    return {
+      id: 'custom',
+      name: '自定义主题色',
+      primary: base,
+      primaryLight: mixHex(base, '#FFFFFF', 0.28),
+      primaryDark: mixHex(base, '#000000', 0.18),
+      primarySoft: mixHex(base, '#FFFFFF', 0.88),
+      bg: mixHex(base, '#FFFFFF', 0.955)
+    };
+  }
+
   function getThemePreset() {
+    if (state.theme.presetId === 'custom' && normalizeHex(state.theme.customColor)) {
+      return buildCustomThemePreset(state.theme.customColor);
+    }
     return DATA.THEME_PRESETS.find(p => p.id === state.theme.presetId) || DATA.THEME_PRESETS[0];
   }
 
-  function applyTheme() {
-    const preset = getThemePreset();
+  function applyTheme(overridePreset) {
+    const preset = overridePreset || getThemePreset();
     const root = document.documentElement;
     root.style.setProperty('--primary', preset.primary);
     root.style.setProperty('--primary-light', preset.primaryLight);
     root.style.setProperty('--primary-dark', preset.primaryDark);
     root.style.setProperty('--expense', preset.primary);
+    root.style.setProperty('--primary-shadow', hexAlpha(preset.primary, 0.28));
 
     if (state.theme.darkMode) {
       root.setAttribute('data-theme-mode', 'dark');
       root.style.setProperty('--bg', '#151316');
       root.style.setProperty('--primary-soft', hexAlpha(preset.primary, 0.2));
+      root.style.setProperty('--border', 'rgba(255, 255, 255, 0.09)');
       if (window.AndroidBridge && window.AndroidBridge.setSystemBars) {
         window.AndroidBridge.setSystemBars('#151316', '#201D22', false);
       }
@@ -171,6 +324,7 @@
       root.removeAttribute('data-theme-mode');
       root.style.setProperty('--bg', preset.bg);
       root.style.setProperty('--primary-soft', preset.primarySoft);
+      root.style.setProperty('--border', hexAlpha(preset.primary, 0.14));
       if (window.AndroidBridge && window.AndroidBridge.setSystemBars) {
         window.AndroidBridge.setSystemBars(preset.bg, '#FFFFFF', true);
       }
@@ -178,22 +332,34 @@
   }
 
   function hexAlpha(hex, a) {
-    const c = hex.replace('#', '');
-    const n = parseInt(c, 16);
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+    const { r, g, b } = hexToRgb(hex);
+    return `rgba(${r},${g},${b},${a})`;
   }
 
   function syncAvatars() {
     const src = getAvatarSrc();
-    ['home-ai-avatar', 'home-tip-avatar', 'chat-top-avatar', 'set-ai-avatar-mini', 'cfg-avatar-preview'].forEach(id => {
+    ['home-ai-avatar', 'home-tip-avatar', 'chat-top-avatar', 'set-ai-avatar-mini', 'cfg-avatar-preview', 'cfg-banner-avatar'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.src = src;
     });
-    document.getElementById('chat-top-name').textContent = state.companion.name || '沃玛';
+    const aiName = state.companion.name || '沃玛';
+    document.getElementById('chat-top-name').textContent = aiName;
+    const bannerText = document.getElementById('cfg-banner-text');
+    if (bannerText) {
+      bannerText.textContent = `配置后，${aiName}会在你记账时温柔回应你，也能在聊天中直接帮你识别账单与复盘花销~`;
+    }
   }
 
-  // ================= MODAL HELPERS =================
-  function openModal(title, htmlBuilder, onMount) {
+  // ================= MODAL & SUBPAGE HELPERS =================
+  let modalCancelHook = null;
+
+  function openModal(title, htmlBuilder, onMount, onCancel) {
+    if (modalCancelHook) {
+      const prev = modalCancelHook;
+      modalCancelHook = null;
+      prev();
+    }
+    modalCancelHook = typeof onCancel === 'function' ? onCancel : null;
     const backdrop = document.getElementById('modal-backdrop');
     const titleEl = document.getElementById('modal-title');
     const bodyEl = document.getElementById('modal-body');
@@ -203,14 +369,46 @@
     if (onMount) onMount(bodyEl);
   }
 
-  function closeModal() {
+  function closeModal(skipCancelHook) {
+    if (skipCancelHook !== true && modalCancelHook) {
+      const fn = modalCancelHook;
+      modalCancelHook = null;
+      fn();
+    } else {
+      modalCancelHook = null;
+    }
     document.getElementById('modal-backdrop').classList.remove('open');
+  }
+
+  function openAiConfigPage() {
+    haptic(10);
+    aiConfigOpen = true;
+    renderAiConfigSubpage();
+    const sub = document.getElementById('subpage-ai-config');
+    if (sub) {
+      sub.classList.add('open');
+      sub.setAttribute('aria-hidden', 'false');
+    }
+  }
+
+  function closeAiConfigPage() {
+    aiConfigOpen = false;
+    const sub = document.getElementById('subpage-ai-config');
+    if (sub) {
+      sub.classList.remove('open');
+      sub.setAttribute('aria-hidden', 'true');
+    }
+    refreshActiveView();
   }
 
   window.__handleAndroidBack = function () {
     const backdrop = document.getElementById('modal-backdrop');
     if (backdrop.classList.contains('open')) {
       closeModal();
+      return true;
+    }
+    if (aiConfigOpen) {
+      closeAiConfigPage();
       return true;
     }
     if (activeTab !== 'home') {
@@ -222,6 +420,14 @@
 
   // ================= TAB NAVIGATION =================
   function switchTab(tab) {
+    if (aiConfigOpen) {
+      aiConfigOpen = false;
+      const sub = document.getElementById('subpage-ai-config');
+      if (sub) {
+        sub.classList.remove('open');
+        sub.setAttribute('aria-hidden', 'true');
+      }
+    }
     activeTab = tab;
     document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
     const target = document.getElementById('page-' + tab);
@@ -297,6 +503,20 @@
     }
     document.getElementById('home-mood-dot').textContent = moodEmoji;
     document.getElementById('home-greeting-sub').textContent = subText;
+
+    const tipEl = document.getElementById('home-tip-text');
+    if (tipEl) {
+      const todayTxs = state.transactions.filter(t => t.date === todayStr);
+      let tipMsg = `点我可以直接跟${aiName}聊天记账噢！比如对我说：“午饭吃拉面花了28元用微信付”~`;
+      if (hour >= 23 || hour < 5) {
+        tipMsg = `这么晚还在看账本呀，辛苦啦 ${nick}~ 账目交给${aiName}守着，今晚早点休息做个好梦 ✨（点我随时聊聊天）`;
+      } else if (todayTxs.length > 0 && todayTxs[0].aiComment) {
+        tipMsg = `${todayTxs[0].aiComment} （点我继续和${aiName}一句话聊天记账~）`;
+      } else if (todayExp === 0 && mExp > 0) {
+        tipMsg = `今天还没有消费记录噢，是悄悄攒钱的一天吗？点我跟${aiName}说一句就能顺手记账~ 🍮`;
+      }
+      tipEl.textContent = tipMsg;
+    }
 
     // Budget Ring
     const remain = bgt - mExp;
@@ -1353,7 +1573,7 @@
 
       return {
         thought: '当前未填写云端大模型 API Key，使用本地规则引擎提取账单要素。',
-        reply: `捕捉到一笔${isIncome ? '开心进账' : '日常花销'}啦！(${catName} ¥${amount.toFixed(2)}，${accName})~ 🍮\n点击下方卡片按钮就能直接写进账本！如果你在「设置」里填好大模型 API Key，我还能结合整个账本给你做更深度有趣的对话噢~`,
+        reply: `捕捉到一笔${isIncome ? '开心进账' : '日常花销'}啦！(${catName} ¥${amount.toFixed(2)}，${accName})~ 🍮\n点击下方卡片按钮就能直接写进账本！如果你在「设置 → AI 服务配置」里填好大模型 API Key，我还能结合整个账本给你做更深度有趣的对话噢~`,
         accountingItems: [{
           type: isIncome ? 'income' : 'expense',
           amount,
@@ -1369,7 +1589,7 @@
     const puddings = Math.max(0, Math.floor(remain / 12));
     return {
       thought: '离线模式实时汇总本地账本数据。',
-      reply: `我翻了翻你的小账本：本月目前总支出 ¥${mExp.toFixed(2)}，总收入 ¥${mInc.toFixed(2)}，预算还剩 ¥${remain.toFixed(2)}（大约相当于 ${puddings} 颗焦糖布丁~）🍮\n提示：目前还没有填入大模型 API Key，去右下角「设置 → 大模型 API 接入配置」填入 DeepSeek / OpenAI / Gemini / 硅基流动或本地 Ollama 地址后，就能解锁完整大模型自由对话啦！`,
+      reply: `我翻了翻你的小账本：本月目前总支出 ¥${mExp.toFixed(2)}，总收入 ¥${mInc.toFixed(2)}，预算还剩 ¥${remain.toFixed(2)}（大约相当于 ${puddings} 颗焦糖布丁~）🍮\n提示：目前还没有填入大模型 API Key，去右下角「设置 → AI 服务配置」填入 DeepSeek / OpenAI / Gemini / 硅基流动或本地 Ollama 地址后，就能解锁完整大模型自由对话啦！`,
       accountingItems: []
     };
   }
@@ -1465,7 +1685,7 @@
       }
     } catch (err) {
       botMsg.streaming = false;
-      botMsg.reply = `⚠️ 大模型请求遇到问题：${err.message}\n请检查「设置 → 大模型 API 接入配置」中的 Base URL、API Key 与模型名称是否正确。`;
+      botMsg.reply = `⚠️ 大模型请求遇到问题：${err.message}\n请检查「设置 → AI 服务配置」中的服务地址、API Key 与模型名称是否正确。`;
     } finally {
       isChatBusy = false;
       document.getElementById('btn-chat-send').disabled = false;
@@ -1475,7 +1695,12 @@
     }
   }
 
-  // ================= SETTINGS & LLM CONFIGURATION =================
+  // ================= SETTINGS & MERGED AI SERVICE CONFIG SUBPAGE =================
+  function isAiReady() {
+    const hasKey = !!(state.ai.apiKey || /127\.0\.0\.1|localhost|192\.168\./.test(state.ai.baseUrl || ''));
+    return !!(hasKey && state.ai.model && state.ai.baseUrl);
+  }
+
   function renderSettings() {
     syncAvatars();
     const curVer = getAppVersion();
@@ -1495,9 +1720,404 @@
         updStatusEl.textContent = '上次检查：尚未检查';
       }
     }
+
+    const darkSw = document.getElementById('sw-dark-mode');
+    if (darkSw) darkSw.checked = !!state.theme.darkMode;
+
+    const aiName = state.companion.name || '沃玛';
+    const txCount = state.transactions.length;
+    const uniqueDays = new Set(state.transactions.map(t => t.date).filter(Boolean)).size;
+    const compSummaryEl = document.getElementById('set-companion-summary');
+    if (compSummaryEl) {
+      compSummaryEl.textContent = txCount > 0
+        ? `${aiName}已陪你记录 ${txCount} 笔生活点滴 · 累计相伴 ${uniqueDays} 天 ✨`
+        : `${aiName}随时准备陪你记录第一笔小美好 ✨`;
+    }
+
+    const ready = isAiReady();
+    const miniPill = document.getElementById('set-ai-status-mini');
+    const entryDesc = document.getElementById('set-ai-service-desc');
+    if (miniPill) {
+      miniPill.textContent = ready ? ('已就绪 · ' + state.ai.model) : '待配置';
+      miniPill.classList.toggle('ready', ready);
+    }
+    if (entryDesc) {
+      entryDesc.textContent = ready
+        ? `陪伴角色：${aiName} · 点击管理 API 预设、形象与提示词`
+        : `配置后，${aiName}会在你记账时温柔回应你`;
+    }
+
+    const stratTags = [];
+    if (state.ai.autoAiComment) stratTags.push('记账暖心点评');
+    if (state.ai.injectLedgerContext) stratTags.push('账本上下文感知');
+    if (state.ai.autoBookFromChat) stratTags.push('聊天自动入账');
+    if (state.ai.stream) stratTags.push('流式输出');
+    const stratEl = document.getElementById('set-ai-strategy-desc');
+    if (stratEl) {
+      stratEl.textContent = stratTags.length ? stratTags.join(' · ') : '当前已关闭全部辅助开关，点击调整';
+    }
+
+    const accDesc = document.getElementById('set-accounts-desc');
+    if (accDesc) accDesc.textContent = `管理现金、银行卡、微信、支付宝等（共 ${state.accounts.length} 个）`;
+    const bgtDesc = document.getElementById('set-budget-desc');
+    if (bgtDesc) bgtDesc.textContent = `设置每月消费上限（当前 ${fmtMoney(state.budget.monthly)}）`;
+    const dataDesc = document.getElementById('set-data-mgr-desc');
+    if (dataDesc) dataDesc.textContent = `导出、导入或清理本地数据（当前 ${txCount} 笔账单）`;
+
+    const diagLogs = loadDiagLogs7d();
+    const errCnt = diagLogs.filter(x => x.level === 'ERROR').length;
+    const diagDesc = document.getElementById('set-diag-desc');
+    if (diagDesc) {
+      diagDesc.textContent = errCnt > 0
+        ? `最近 7 天共 ${errCnt} 条异常 / ${diagLogs.length} 条记录（已脱敏）`
+        : `最近 7 天错误与运行摘要（已脱敏 · ${diagLogs.length} 条记录）`;
+    }
+
+    refreshCacheStatsUI();
+    renderThemeSwatches();
+    renderAiConfigSubpage();
+  }
+
+  function getCacheStatsCombined() {
+    let nativeFiles = 0;
+    let nativeBytes = 0;
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.getCacheStatsJson) {
+        const parsed = JSON.parse(window.AndroidBridge.getCacheStatsJson() || '{}');
+        nativeFiles = Number(parsed.files || 0);
+        nativeBytes = Number(parsed.bytes || 0);
+      }
+    } catch (_) {}
+
+    let webTransientFiles = 0;
+    let webTransientBytes = 0;
+    try {
+      const rawDiag = localStorage.getItem(DIAG_STORAGE_KEY) || '';
+      if (rawDiag && rawDiag !== '[]') {
+        webTransientFiles += 1;
+        webTransientBytes += rawDiag.length * 2;
+      }
+      if (Array.isArray(state.ai.discoveredModels) && state.ai.discoveredModels.length > 4) {
+        webTransientFiles += 1;
+        webTransientBytes += JSON.stringify(state.ai.discoveredModels).length * 2;
+      }
+    } catch (_) {}
+
+    return {
+      files: nativeFiles + webTransientFiles,
+      bytes: nativeBytes + webTransientBytes,
+      nativeFiles,
+      nativeBytes,
+      webTransientFiles,
+      webTransientBytes
+    };
+  }
+
+  function refreshCacheStatsUI() {
+    const el = document.getElementById('set-cache-desc');
+    if (!el) return;
+    const st = getCacheStatsCombined();
+    if (st.files > 0 && st.bytes > 0) {
+      el.textContent = `可清理 ${st.files} 个文件，约 ${formatBytes(st.bytes)}`;
+    } else {
+      el.textContent = '当前缓存很干净（0 个临时文件，0 B）';
+    }
+  }
+
+  function openAiStrategyModal() {
+    openModal('🎛️ AI 陪伴与记账策略', () => `
+      <div class="settings-group" style="margin-bottom:4px;box-shadow:none;">
+        <div class="setting-item">
+          <div>
+            <div class="setting-label">手动记账后生成 AI 小管家点评</div>
+            <div class="setting-desc">每次记完一笔账，附带一句专属暖心吐槽或鼓励</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="m-sw-comment" ${state.ai.autoAiComment ? 'checked' : ''} /><span class="slider"></span></label>
+        </div>
+        <div class="setting-item">
+          <div>
+            <div class="setting-label">向 AI 注入实时账本上下文</div>
+            <div class="setting-desc">让 AI 知晓当前余额、分类、月预算与近期账单以精准分析</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="m-sw-context" ${state.ai.injectLedgerContext ? 'checked' : ''} /><span class="slider"></span></label>
+        </div>
+        <div class="setting-item">
+          <div>
+            <div class="setting-label">聊天识别账单自动入账</div>
+            <div class="setting-desc">开启后对话识别到的收支直接写入账本；关闭则需点按钮确认</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="m-sw-autobook" ${state.ai.autoBookFromChat ? 'checked' : ''} /><span class="slider"></span></label>
+        </div>
+        <div class="setting-item">
+          <div>
+            <div class="setting-label">流式打字机输出 (Stream)</div>
+            <div class="setting-desc">实时逐字显示大模型回复与思考过程</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="m-sw-stream" ${state.ai.stream ? 'checked' : ''} /><span class="slider"></span></label>
+        </div>
+      </div>
+    `, (body) => {
+      const bind = (sel, key) => {
+        const el = body.querySelector(sel);
+        if (!el) return;
+        el.addEventListener('change', (e) => {
+          state.ai[key] = e.target.checked;
+          saveState();
+          renderSettings();
+        });
+      };
+      bind('#m-sw-comment', 'autoAiComment');
+      bind('#m-sw-context', 'injectLedgerContext');
+      bind('#m-sw-autobook', 'autoBookFromChat');
+      bind('#m-sw-stream', 'stream');
+    });
+  }
+
+  function exportJsonBackup() {
+    const fname = `沃玛记账备份_${DATA.fmtDate(new Date())}.json`;
+    recordDiagLog('INFO', 'data', `Exported JSON backup (${state.transactions.length} txs)`);
+    downloadOrExportFile(fname, 'application/json', JSON.stringify(state, null, 2));
+  }
+
+  function exportCsvLedger() {
+    const header = '\uFEFF日期,时间,类型,分类,账户,金额,备注,AI点评\n';
+    const rows = state.transactions.map(t => {
+      const cat = state.categories.find(c => c.id === t.categoryId);
+      const acc = state.accounts.find(a => a.id === t.accountId);
+      const typeLbl = t.type === 'income' ? '收入' : (t.type === 'transfer' ? '转账' : '支出');
+      const esc = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
+      return [t.date, t.time || '', typeLbl, cat ? cat.name : '转账', acc ? acc.name : '', t.amount, esc(t.note), esc(t.aiComment)].join(',');
+    }).join('\n');
+    recordDiagLog('INFO', 'data', `Exported CSV ledger (${state.transactions.length} rows)`);
+    downloadOrExportFile(`沃玛记账明细_${DATA.fmtDate(new Date())}.csv`, 'text/csv', header + rows);
+  }
+
+  function openClearLedgerConfirmModal() {
+    openModal('确认清空全部账单？', () => `
+      <p style="color:var(--text-sec);margin-bottom:14px;line-height:1.6;">此操作将清空所有收支账单明细（你的大模型 API 配置、角色人设与账户列表会保留）。确定要清空吗？</p>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" id="c-cancel" style="flex:1;">取消</button>
+        <button class="btn btn-danger" id="c-confirm" style="flex:1;">确认清空</button>
+      </div>
+    `, (body) => {
+      body.querySelector('#c-cancel').addEventListener('click', openDataManagerModal);
+      body.querySelector('#c-confirm').addEventListener('click', () => {
+        const prevLen = state.transactions.length;
+        state.transactions = [];
+        saveState();
+        recordDiagLog('WARN', 'data', `Cleared all transactions (removed ${prevLen})`);
+        closeModal();
+        refreshActiveView();
+        showToast('账单明细已清空');
+      });
+    });
+  }
+
+  function openDataManagerModal() {
+    let storageBytes = 0;
+    try { storageBytes = (localStorage.getItem(STORAGE_KEY) || '').length * 2; } catch (_) {}
+    openModal('📂 数据管理', () => `
+      <div class="card" style="background:var(--primary-soft);margin-bottom:12px;padding:11px 13px;">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;flex-wrap:wrap;gap:6px;">
+          <span>账单记录：<b>${state.transactions.length} 笔</b></span>
+          <span>账户渠道：<b>${state.accounts.length} 个</b></span>
+          <span>本地数据：<b>${formatBytes(storageBytes)}</b></span>
+        </div>
+      </div>
+      <div class="settings-group" style="margin-bottom:4px;box-shadow:none;">
+        <div class="setting-item" id="dm-export-json">
+          <div>
+            <div class="setting-label">📦 导出完整备份 (JSON)</div>
+            <div class="setting-desc">包含全部账单、账户、分类、聊天与角色配置</div>
+          </div>
+          <span style="color:var(--primary);font-weight:700;font-size:12.5px;">导出 ›</span>
+        </div>
+        <div class="setting-item" id="dm-import-json">
+          <div>
+            <div class="setting-label">📥 导入备份恢复 (JSON)</div>
+            <div class="setting-desc">从本地 JSON 备份文件恢复数据</div>
+          </div>
+          <span style="color:var(--primary);font-weight:700;font-size:12.5px;">选择文件 ›</span>
+        </div>
+        <div class="setting-item" id="dm-export-csv">
+          <div>
+            <div class="setting-label">📊 导出 Excel 兼容账单表 (CSV)</div>
+            <div class="setting-desc">导出所有收支明细，方便电脑表格统计</div>
+          </div>
+          <span style="font-weight:600;font-size:12.5px;">导出 ›</span>
+        </div>
+        <div class="setting-item" id="dm-clear-txs">
+          <div>
+            <div class="setting-label" style="color:#E53935;">🧹 清空所有账单明细</div>
+            <div class="setting-desc">清空现有账单从零开始记账（保留分类与 AI 设置）</div>
+          </div>
+          <span style="color:#E53935;font-weight:700;font-size:12.5px;">清空 ›</span>
+        </div>
+      </div>
+    `, (body) => {
+      body.querySelector('#dm-export-json').addEventListener('click', exportJsonBackup);
+      body.querySelector('#dm-import-json').addEventListener('click', () => {
+        const fileInp = document.getElementById('input-import-json');
+        if (fileInp) { fileInp.value = ''; fileInp.click(); }
+      });
+      body.querySelector('#dm-export-csv').addEventListener('click', exportCsvLedger);
+      body.querySelector('#dm-clear-txs').addEventListener('click', openClearLedgerConfirmModal);
+    });
+  }
+
+  function buildDiagnosticReportText() {
+    const logs = loadDiagLogs7d();
+    const errCount = logs.filter(x => x.level === 'ERROR').length;
+    let dev = {};
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.getDeviceSummaryJson) {
+        dev = JSON.parse(window.AndroidBridge.getDeviceSummaryJson() || '{}');
+      }
+    } catch (_) {}
+    let safeEndpoint = '(未配置)';
+    if (state.ai.baseUrl) {
+      try {
+        const u = new URL(/^https?:\/\//i.test(state.ai.baseUrl) ? state.ai.baseUrl : ('https://' + state.ai.baseUrl));
+        safeEndpoint = u.protocol + '//' + u.host + u.pathname;
+      } catch (_) {
+        safeEndpoint = sanitizeDiagText(state.ai.baseUrl).slice(0, 60);
+      }
+    }
+    const cacheSt = getCacheStatsCombined();
+    const lines = [
+      '=== 沃玛记账 诊断日志（已自动脱敏） ===',
+      '生成时间: ' + formatUpdateTime(Date.now()),
+      '应用版本: v' + getAppVersion() + (dev.versionCode ? ' (code ' + dev.versionCode + ')' : ''),
+      '运行环境: ' + (dev.sdkInt ? `Android ${dev.release || ''} (SDK ${dev.sdkInt}) · ${dev.brand || ''} ${dev.model || ''}` : `Web/WebView · ${navigator.platform || 'unknown'}`),
+      '屏幕视口: ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
+      '主题模式: ' + state.theme.presetId + (state.theme.darkMode ? ' (dark)' : ' (light)'),
+      '账本摘要: 账户=' + state.accounts.length + ', 分类=' + state.categories.length + ', 账单笔数=' + state.transactions.length + '（金额与备注已隐藏）',
+      'AI摘要: provider=' + (state.ai.provider || 'custom') + ', endpoint=' + safeEndpoint + ', model=' + (state.ai.model || 'none') + ', apiKey=' + (state.ai.apiKey ? '[已配置·已脱敏]' : '[未填写]') + ', stream=' + !!state.ai.stream,
+      '缓存摘要: 临时文件=' + cacheSt.files + ', 约 ' + formatBytes(cacheSt.bytes),
+      `最近7天事件: 共 ${logs.length} 条，其中异常 ${errCount} 条`,
+      '----------------------------------------'
+    ];
+    if (!logs.length) {
+      lines.push('(最近 7 天暂无异常或诊断事件记录)');
+    } else {
+      logs.slice().reverse().forEach(item => {
+        const tStr = formatUpdateTime(item.ts);
+        lines.push(`[${tStr}] [${item.level}] [${item.cat}] ${sanitizeDiagText(item.msg)}`);
+      });
+    }
+    return lines.join('\n');
+  }
+
+  function openDiagnosticLogsModal() {
+    const report = buildDiagnosticReportText();
+    const logs = loadDiagLogs7d();
+    const errCount = logs.filter(x => x.level === 'ERROR').length;
+    openModal('🪲 导出诊断日志（已脱敏）', () => `
+      <div style="font-size:12px;color:var(--text-sec);margin-bottom:10px;line-height:1.5;">
+        仅汇总最近 7 天的运行状态与接口错误摘要，<b>API Key、账单金额、备注与聊天正文均已严格脱敏剔除</b>，可放心用于反馈问题。
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <span class="status-mini-pill ${errCount === 0 ? 'ready' : ''}">${errCount === 0 ? '✓ 近7天无报错' : ('⚠️ 近7天异常 ' + errCount + ' 条')}</span>
+        <span class="status-mini-pill">运行记录 ${logs.length} 条</span>
+      </div>
+      <div class="diag-log-box" id="diag-preview-box">${escapeHtml(report)}</div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-soft" id="btn-diag-share" type="button" style="flex:1;">📋 复制 / 分享</button>
+        <button class="btn btn-primary" id="btn-diag-export" type="button" style="flex:1.25;">📤 导出日志文件</button>
+      </div>
+    `, (body) => {
+      body.querySelector('#btn-diag-export').addEventListener('click', () => {
+        const fname = `沃玛记账_诊断日志_${DATA.fmtDate(new Date())}.txt`;
+        downloadOrExportFile(fname, 'text/plain', report);
+      });
+      body.querySelector('#btn-diag-share').addEventListener('click', async () => {
+        if (window.AndroidBridge && window.AndroidBridge.shareText) {
+          window.AndroidBridge.shareText('沃玛记账诊断日志', report);
+          return;
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(report);
+            showToast('诊断日志已复制到剪贴板 ✨');
+            return;
+          }
+        } catch (_) {}
+        downloadOrExportFile(`沃玛记账_诊断日志_${DATA.fmtDate(new Date())}.txt`, 'text/plain', report);
+      });
+    });
+  }
+
+  function openClearCacheModal() {
+    const st = getCacheStatsCombined();
+    openModal('🧹 清理应用缓存', () => `
+      <p style="color:var(--text-sec);margin-bottom:14px;line-height:1.6;">
+        当前检测到 <b>${st.files} 个临时缓存项（约 ${formatBytes(st.bytes)}）</b>，包含历史下载的安装包缓存、网页临时资源与诊断缓冲。<br/>
+        <span style="font-size:12px;color:var(--income);font-weight:600;">✓ 你的账单明细、账户余额、大模型 API Key 与沃玛人设均不会受任何影响。</span>
+      </p>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" id="btn-cache-cancel" type="button" style="flex:1;">取消</button>
+        <button class="btn btn-primary" id="btn-cache-confirm" type="button" style="flex:1.2;">立即清理</button>
+      </div>
+    `, (body) => {
+      body.querySelector('#btn-cache-cancel').addEventListener('click', closeModal);
+      body.querySelector('#btn-cache-confirm').addEventListener('click', () => {
+        let freedBytes = st.bytes;
+        try {
+          if (window.AndroidBridge && window.AndroidBridge.clearAppCacheJson) {
+            const res = JSON.parse(window.AndroidBridge.clearAppCacheJson() || '{}');
+            freedBytes = Math.max(freedBytes, Number(res.clearedBytes || 0));
+          }
+        } catch (_) {}
+        try {
+          localStorage.removeItem(DIAG_STORAGE_KEY);
+          if (Array.isArray(state.ai.discoveredModels) && state.ai.discoveredModels.length > 4) {
+            const keep = state.ai.model ? [state.ai.model] : [];
+            const preset = DATA.LLM_PROVIDER_PRESETS.find(p => p.id === state.ai.provider);
+            state.ai.discoveredModels = Array.from(new Set([...keep, ...((preset && preset.models) || [])]));
+            saveState();
+          }
+        } catch (_) {}
+        closeModal();
+        renderSettings();
+        showToast(freedBytes > 0 ? `清理完成，已释放约 ${formatBytes(freedBytes)} 空间 ✨` : '缓存已清理干净 ✨');
+      });
+    });
+  }
+
+  function renderProviderPresetSelect() {
     const provSel = document.getElementById('cfg-provider');
-    provSel.innerHTML = DATA.LLM_PROVIDER_PRESETS.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
-    provSel.value = state.ai.provider || 'custom';
+    if (!provSel) return;
+    const savedList = Array.isArray(state.ai.savedPresets) ? state.ai.savedPresets : [];
+    let html = '';
+    if (savedList.length > 0) {
+      html += `<optgroup label="我的已保存预设">` + savedList.map(p =>
+        `<option value="saved:${escapeHtml(p.id)}">★ ${escapeHtml(p.name)}</option>`
+      ).join('') + `</optgroup>`;
+    }
+    html += `<optgroup label="内置服务商模板">` + DATA.LLM_PROVIDER_PRESETS.map(p =>
+      `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`
+    ).join('') + `</optgroup>`;
+    provSel.innerHTML = html;
+
+    const wantedSaved = state.ai.activePresetId && savedList.some(p => ('saved:' + p.id) === state.ai.activePresetId)
+      ? state.ai.activePresetId
+      : '';
+    provSel.value = wantedSaved || state.ai.provider || 'custom';
+    updatePresetActionButtons();
+  }
+
+  function updatePresetActionButtons() {
+    const provSel = document.getElementById('cfg-provider');
+    const isSaved = !!(provSel && String(provSel.value || '').startsWith('saved:'));
+    const renBtn = document.getElementById('btn-preset-rename');
+    const delBtn = document.getElementById('btn-preset-delete');
+    if (renBtn) renBtn.disabled = !isSaved;
+    if (delBtn) delBtn.disabled = !isSaved;
+  }
+
+  function renderAiConfigSubpage() {
+    syncAvatars();
+    renderProviderPresetSelect();
 
     document.getElementById('cfg-base-url').value = state.ai.baseUrl || '';
     document.getElementById('cfg-api-key').value = state.ai.apiKey || '';
@@ -1507,34 +2127,28 @@
     document.getElementById('cfg-max-tokens').value = state.ai.maxTokens ?? 1500;
     document.getElementById('cfg-headers').value = state.ai.customHeaders || '';
 
-    document.getElementById('sw-stream').checked = !!state.ai.stream;
-    document.getElementById('sw-context').checked = !!state.ai.injectLedgerContext;
-    document.getElementById('sw-auto-book').checked = !!state.ai.autoBookFromChat;
-    document.getElementById('sw-auto-comment').checked = !!state.ai.autoAiComment;
-    document.getElementById('sw-dark-mode').checked = !!state.theme.darkMode;
-
     document.getElementById('cfg-ai-name').value = state.companion.name || '沃玛';
     document.getElementById('cfg-user-nick').value = state.companion.userNickname || '小伙伴';
     document.getElementById('cfg-system-prompt').value = state.companion.systemPrompt || DATA.DEFAULT_WARMA_PROMPT;
 
     const pill = document.getElementById('llm-status-pill');
-    const hasKey = !!(state.ai.apiKey || /127\.0\.0\.1|localhost|192\.168\./.test(state.ai.baseUrl || ''));
-    if (hasKey && state.ai.model) {
-      pill.textContent = '已就绪 · ' + state.ai.model;
-      pill.style.background = 'var(--income-soft)';
-      pill.style.color = 'var(--income)';
-    } else {
-      pill.textContent = '待填写 API Key';
-      pill.style.background = 'var(--bg-input)';
-      pill.style.color = 'var(--text-sec)';
+    if (pill) {
+      if (isAiReady()) {
+        pill.textContent = '已就绪 · ' + state.ai.model;
+        pill.style.background = 'var(--income-soft)';
+        pill.style.color = 'var(--income)';
+      } else {
+        pill.textContent = '待填写 API Key';
+        pill.style.background = 'var(--bg-input)';
+        pill.style.color = 'var(--text-sec)';
+      }
     }
-
     renderModelChips();
-    renderThemeSwatches();
   }
 
   function renderModelChips() {
     const wrap = document.getElementById('cfg-model-chips');
+    if (!wrap) return;
     const list = (state.ai.discoveredModels || []).slice(0, 14);
     wrap.innerHTML = list.map(m => `
       <span class="prompt-chip" data-pick-model="${escapeHtml(m)}" style="padding:4px 10px;font-size:11.5px;${m === state.ai.model ? 'background:var(--primary-soft);color:var(--primary);font-weight:700;border-color:var(--primary);' : ''}">${escapeHtml(m)}</span>
@@ -1548,13 +2162,29 @@
     });
   }
 
+  const CUSTOM_QUICK_PALETTE = [
+    '#F06292', '#FF7043', '#E53935', '#D81B60', '#8E24AA', '#5E35B1', '#3949AB', '#1E88E5',
+    '#00ACC1', '#00897B', '#43A047', '#7CB342', '#F9A825', '#FB8C00', '#8D6E63', '#546E7A'
+  ];
+
   function renderThemeSwatches() {
     const box = document.getElementById('theme-swatches');
+    if (!box) return;
+    const isCustomActive = state.theme.presetId === 'custom' && !!normalizeHex(state.theme.customColor);
+    const customBg = isCustomActive ? normalizeHex(state.theme.customColor) : '#242426';
+    const customStroke = isCustomActive && isLightHex(customBg) ? '#221E20' : '#FFFFFF';
+
     box.innerHTML = DATA.THEME_PRESETS.map(p => `
       <div class="swatch ${p.id === state.theme.presetId ? 'active' : ''}" data-theme-id="${p.id}" title="${escapeHtml(p.name)}" style="background:${p.primary};"></div>
-    `).join('');
-    box.querySelectorAll('.swatch').forEach(sw => {
+    `).join('') + `
+      <div class="swatch swatch-custom ${isCustomActive ? 'active' : 'unselected-dark'}" data-theme-custom="1" title="自定义主题色板" style="background:${customBg};color:${customStroke};">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+      </div>
+    `;
+
+    box.querySelectorAll('.swatch[data-theme-id]').forEach(sw => {
       sw.addEventListener('click', () => {
+        haptic(8);
         state.theme.presetId = sw.dataset.themeId;
         applyTheme();
         saveState();
@@ -1562,10 +2192,204 @@
         showToast('主题已切换');
       });
     });
+
+    const customBtn = box.querySelector('[data-theme-custom]');
+    if (customBtn) {
+      customBtn.addEventListener('click', () => {
+        haptic(10);
+        openCustomThemeModal();
+      });
+    }
+  }
+
+  function openCustomThemeModal() {
+    const startHex = normalizeHex(state.theme.customColor) || getThemePreset().primary || '#E85D56';
+    let currentHex = startHex;
+    const initRgb = hexToRgb(startHex);
+    let hsv = rgbToHsv(initRgb.r, initRgb.g, initRgb.b);
+
+    openModal('🎨 自定义主题色板', () => `
+      <div class="cp-preview-card" id="cp-preview-card">
+        <div>
+          <div style="font-size:11.5px;opacity:0.88;">实时主题色预览</div>
+          <div style="font-size:18px;font-weight:800;letter-spacing:0.4px;margin-top:2px;" id="cp-preview-hex">${escapeHtml(currentHex)}</div>
+        </div>
+        <span id="cp-preview-badge" style="padding:5px 11px;border-radius:99px;font-size:12px;font-weight:700;background:rgba(255,255,255,0.92);">沃玛专属色 ✨</span>
+      </div>
+
+      <div class="cp-sv-wrap" id="cp-sv-wrap">
+        <canvas class="cp-sv-canvas" id="cp-sv-canvas" width="360" height="160"></canvas>
+        <div class="cp-sv-thumb" id="cp-sv-thumb"></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-sec);margin-bottom:5px;">
+        <span>拖动上方色板调明暗纯度 · 滑动下方色相条换色系</span>
+      </div>
+      <input class="cp-hue-slider" id="cp-hue-slider" type="range" min="0" max="360" step="1" value="${Math.round(hsv.h)}" />
+
+      <div style="font-size:12px;font-weight:700;color:var(--text-sec);margin-bottom:7px;">精选色卡（点击快速取色，可继续微调）</div>
+      <div class="cp-quick-grid" id="cp-quick-grid">
+        ${CUSTOM_QUICK_PALETTE.map(c => `
+          <div class="cp-quick-dot ${c === currentHex ? 'selected' : ''}" data-qhex="${c}" style="background:${c};"></div>
+        `).join('')}
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+        <div style="flex:1;display:flex;align-items:center;gap:8px;">
+          <span style="font-size:12.5px;font-weight:600;color:var(--text-sec);white-space:nowrap;">HEX 色值</span>
+          <input class="form-input" id="inp-custom-hex" type="text" maxlength="7" value="${escapeHtml(currentHex)}" placeholder="#E85D56" style="padding:8px 11px;font-family:monospace;font-weight:700;" />
+        </div>
+        <label class="btn btn-soft" style="padding:9px 12px;font-size:12px;cursor:pointer;flex-shrink:0;position:relative;overflow:hidden;">
+          系统取色
+          <input type="color" id="inp-native-color" value="${escapeHtml(currentHex)}" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;" />
+        </label>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" id="btn-cp-cancel" type="button" style="flex:1;">取消</button>
+        <button class="btn btn-primary" id="btn-cp-apply" type="button" style="flex:1.35;">应用自定义主题色</button>
+      </div>
+    `, (body) => {
+      const svWrap = body.querySelector('#cp-sv-wrap');
+      const svCanvas = body.querySelector('#cp-sv-canvas');
+      const svThumb = body.querySelector('#cp-sv-thumb');
+      const hueSlider = body.querySelector('#cp-hue-slider');
+      const hexInput = body.querySelector('#inp-custom-hex');
+      const nativeColor = body.querySelector('#inp-native-color');
+      const previewCard = body.querySelector('#cp-preview-card');
+      const previewHex = body.querySelector('#cp-preview-hex');
+      const previewBadge = body.querySelector('#cp-preview-badge');
+      const quickDots = body.querySelectorAll('.cp-quick-dot');
+
+      function drawSvBoard() {
+        const ctx = svCanvas.getContext('2d');
+        const w = svCanvas.width;
+        const h = svCanvas.height;
+        const pure = hsvToRgb(hsv.h, 1, 1);
+        const pureHex = rgbToHex(pure.r, pure.g, pure.b);
+
+        ctx.clearRect(0, 0, w, h);
+        const gradH = ctx.createLinearGradient(0, 0, w, 0);
+        gradH.addColorStop(0, '#FFFFFF');
+        gradH.addColorStop(1, pureHex);
+        ctx.fillStyle = gradH;
+        ctx.fillRect(0, 0, w, h);
+
+        const gradV = ctx.createLinearGradient(0, 0, 0, h);
+        gradV.addColorStop(0, 'rgba(0,0,0,0)');
+        gradV.addColorStop(1, '#000000');
+        ctx.fillStyle = gradV;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      function syncPickerUI(skipHexText) {
+        const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+        currentHex = rgbToHex(rgb.r, rgb.g, rgb.b);
+        const previewPreset = buildCustomThemePreset(currentHex);
+
+        drawSvBoard();
+        svThumb.style.left = (hsv.s * 100).toFixed(2) + '%';
+        svThumb.style.top = ((1 - hsv.v) * 100).toFixed(2) + '%';
+        svThumb.style.background = currentHex;
+        hueSlider.value = String(Math.round(hsv.h));
+
+        if (!skipHexText) hexInput.value = currentHex;
+        nativeColor.value = currentHex;
+
+        const lightText = isLightHex(currentHex);
+        previewCard.style.background = `linear-gradient(135deg, ${previewPreset.primary} 0%, ${previewPreset.primaryDark} 100%)`;
+        previewCard.style.color = lightText ? '#221E20' : '#FFFFFF';
+        previewHex.textContent = currentHex;
+        previewBadge.style.color = previewPreset.primaryDark;
+
+        quickDots.forEach(dot => {
+          dot.classList.toggle('selected', dot.dataset.qhex === currentHex);
+        });
+
+        applyTheme(previewPreset);
+      }
+
+      function pickFromPointer(clientX, clientY) {
+        const rect = svWrap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        hsv.s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        hsv.v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+        syncPickerUI(false);
+      }
+
+      let dragging = false;
+      svWrap.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        try { svWrap.setPointerCapture(e.pointerId); } catch (_) {}
+        pickFromPointer(e.clientX, e.clientY);
+      });
+      svWrap.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        pickFromPointer(e.clientX, e.clientY);
+      });
+      const endDrag = () => { dragging = false; };
+      svWrap.addEventListener('pointerup', endDrag);
+      svWrap.addEventListener('pointercancel', endDrag);
+
+      hueSlider.addEventListener('input', () => {
+        hsv.h = parseFloat(hueSlider.value) || 0;
+        syncPickerUI(false);
+      });
+
+      quickDots.forEach(dot => {
+        dot.addEventListener('click', () => {
+          haptic(8);
+          const qh = normalizeHex(dot.dataset.qhex);
+          if (!qh) return;
+          const rgb = hexToRgb(qh);
+          hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+          syncPickerUI(false);
+        });
+      });
+
+      hexInput.addEventListener('input', () => {
+        const parsed = normalizeHex(hexInput.value);
+        if (!parsed) return;
+        const rgb = hexToRgb(parsed);
+        hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+        syncPickerUI(true);
+      });
+
+      nativeColor.addEventListener('input', () => {
+        const parsed = normalizeHex(nativeColor.value);
+        if (!parsed) return;
+        const rgb = hexToRgb(parsed);
+        hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+        syncPickerUI(false);
+      });
+
+      body.querySelector('#btn-cp-cancel').addEventListener('click', () => closeModal(false));
+      body.querySelector('#btn-cp-apply').addEventListener('click', () => {
+        state.theme.presetId = 'custom';
+        state.theme.customColor = currentHex;
+        applyTheme();
+        saveState();
+        closeModal(true);
+        renderThemeSwatches();
+        refreshActiveView();
+        showToast(`已应用自定义主题色 ${currentHex} ✨`);
+      });
+
+      syncPickerUI(false);
+    }, () => {
+      // Revert unsaved live preview on cancel / backdrop / back
+      applyTheme();
+    });
   }
 
   function readLlmFormIntoState() {
-    state.ai.provider = document.getElementById('cfg-provider').value;
+    const selVal = document.getElementById('cfg-provider').value;
+    if (String(selVal).startsWith('saved:')) {
+      state.ai.activePresetId = selVal;
+    } else {
+      state.ai.activePresetId = '';
+      state.ai.provider = selVal || 'custom';
+    }
     state.ai.baseUrl = document.getElementById('cfg-base-url').value.trim();
     state.ai.apiKey = document.getElementById('cfg-api-key').value.trim();
     state.ai.model = document.getElementById('cfg-model').value.trim();
@@ -1573,6 +2397,131 @@
     state.ai.rounds = parseInt(document.getElementById('cfg-rounds').value, 10) || 12;
     state.ai.maxTokens = parseInt(document.getElementById('cfg-max-tokens').value, 10) || 1500;
     state.ai.customHeaders = document.getElementById('cfg-headers').value.trim();
+  }
+
+  function openSavePresetModal() {
+    readLlmFormIntoState();
+    const savedList = Array.isArray(state.ai.savedPresets) ? state.ai.savedPresets : (state.ai.savedPresets = []);
+    const selVal = document.getElementById('cfg-provider').value || '';
+    const existing = selVal.startsWith('saved:') ? savedList.find(p => ('saved:' + p.id) === selVal) : null;
+    const builtin = DATA.LLM_PROVIDER_PRESETS.find(p => p.id === selVal);
+    const suggestedName = existing
+      ? existing.name
+      : ((builtin && builtin.id !== 'custom' ? builtin.name.split(' ')[0] : '自定义服务') + (state.ai.model ? ' · ' + state.ai.model : ''));
+
+    openModal(existing ? '更新或另存服务预设' : '保存为服务预设', () => `
+      <div class="form-field">
+        <label class="form-label"><span>预设名称</span></label>
+        <input class="form-input" id="inp-preset-name" type="text" value="${escapeHtml(suggestedName)}" placeholder="例如：DeepSeek 主力 / 本地 Ollama" />
+        <div class="form-hint">将保存当前填写的服务地址、API Key 与模型名称。</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        ${existing ? `<button class="btn btn-soft" id="btn-preset-save-as" style="flex:1;">另存为新预设</button>` : `<button class="btn btn-outline" id="btn-preset-cancel" style="flex:1;">取消</button>`}
+        <button class="btn btn-primary" id="btn-preset-confirm" style="flex:1.2;">${existing ? '更新当前预设' : '保存预设'}</button>
+      </div>
+    `, (body) => {
+      const nameInp = body.querySelector('#inp-preset-name');
+      const cancelBtn = body.querySelector('#btn-preset-cancel');
+      const saveAsBtn = body.querySelector('#btn-preset-save-as');
+      const confirmBtn = body.querySelector('#btn-preset-confirm');
+      if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+      if (saveAsBtn) {
+        saveAsBtn.addEventListener('click', () => {
+          const nm = nameInp.value.trim();
+          if (!nm) { showToast('请输入预设名称'); return; }
+          const newId = 'p_' + Date.now();
+          savedList.push({
+            id: newId,
+            name: nm,
+            baseUrl: state.ai.baseUrl,
+            apiKey: state.ai.apiKey,
+            model: state.ai.model,
+            discoveredModels: (state.ai.discoveredModels || []).slice()
+          });
+          state.ai.activePresetId = 'saved:' + newId;
+          saveState();
+          closeModal();
+          renderSettings();
+          showToast('已另存为新预设 ✨');
+        });
+      }
+      confirmBtn.addEventListener('click', () => {
+        const nm = nameInp.value.trim();
+        if (!nm) { showToast('请输入预设名称'); return; }
+        if (existing) {
+          existing.name = nm;
+          existing.baseUrl = state.ai.baseUrl;
+          existing.apiKey = state.ai.apiKey;
+          existing.model = state.ai.model;
+          existing.discoveredModels = (state.ai.discoveredModels || []).slice();
+          state.ai.activePresetId = 'saved:' + existing.id;
+        } else {
+          const newId = 'p_' + Date.now();
+          savedList.push({
+            id: newId,
+            name: nm,
+            baseUrl: state.ai.baseUrl,
+            apiKey: state.ai.apiKey,
+            model: state.ai.model,
+            discoveredModels: (state.ai.discoveredModels || []).slice()
+          });
+          state.ai.activePresetId = 'saved:' + newId;
+        }
+        saveState();
+        closeModal();
+        renderSettings();
+        showToast('服务预设已保存 ✅');
+      });
+      setTimeout(() => nameInp.focus(), 60);
+    });
+  }
+
+  function openRenamePresetModal() {
+    const selVal = document.getElementById('cfg-provider').value || '';
+    const savedList = Array.isArray(state.ai.savedPresets) ? state.ai.savedPresets : [];
+    const target = selVal.startsWith('saved:') ? savedList.find(p => ('saved:' + p.id) === selVal) : null;
+    if (!target) {
+      showToast('请先选择或保存一个自定义预设');
+      return;
+    }
+    openModal('重命名服务预设', () => `
+      <div class="form-field">
+        <label class="form-label"><span>预设新名称</span></label>
+        <input class="form-input" id="inp-rename-preset" type="text" value="${escapeHtml(target.name)}" />
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" id="btn-ren-cancel" style="flex:1;">取消</button>
+        <button class="btn btn-primary" id="btn-ren-ok" style="flex:1.2;">保存名称</button>
+      </div>
+    `, (body) => {
+      const inp = body.querySelector('#inp-rename-preset');
+      body.querySelector('#btn-ren-cancel').addEventListener('click', closeModal);
+      body.querySelector('#btn-ren-ok').addEventListener('click', () => {
+        const nm = inp.value.trim();
+        if (!nm) { showToast('名称不能为空'); return; }
+        target.name = nm;
+        saveState();
+        closeModal();
+        renderProviderPresetSelect();
+        showToast('预设已重命名');
+      });
+      setTimeout(() => inp.focus(), 60);
+    });
+  }
+
+  function deleteActiveSavedPreset() {
+    const selVal = document.getElementById('cfg-provider').value || '';
+    const savedList = Array.isArray(state.ai.savedPresets) ? state.ai.savedPresets : [];
+    const target = selVal.startsWith('saved:') ? savedList.find(p => ('saved:' + p.id) === selVal) : null;
+    if (!target) {
+      showToast('内置服务商模板不可删除');
+      return;
+    }
+    state.ai.savedPresets = savedList.filter(p => p.id !== target.id);
+    state.ai.activePresetId = '';
+    saveState();
+    renderProviderPresetSelect();
+    showToast(`已删除预设「${target.name}」`);
   }
 
   // ================= GITHUB RELEASES AUTO UPDATE =================
@@ -2226,25 +3175,73 @@
     });
 
     const trendCanvas = document.getElementById('canvas-trend');
-    const onTrendPoint = (clientX) => {
-      const idx = CHARTS.hitTestTrendIndex(trendCanvas, clientX);
-      if (idx != null && idx !== insState.selectedTrendIdx) {
-        insState.selectedTrendIdx = idx;
-        const td = trendCanvas.__trendData;
-        if (td) {
-          const isDark = state.theme.darkMode;
-          CHARTS.drawTrendChart(trendCanvas, td.labels, td.expSeries, td.incSeries, insState.chartMode, idx, {
-            primary: getThemePreset().primary,
-            textColor: isDark ? '#F6EFEF' : '#2B211F',
-            secColor: isDark ? '#B7AAAC' : '#7A6A66',
-            gridColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(140,130,130,0.14)',
-            tooltipText: isDark ? '#151316' : '#FFFFFF'
-          });
-        }
+    let trendRaf = 0;
+    let pendingTrendX = null;
+    let pendingTrendSnap = false;
+    const flushTrendScrub = () => {
+      trendRaf = 0;
+      if (pendingTrendX == null) return;
+      const idx = CHARTS.scrubTrendChart(trendCanvas, pendingTrendX, pendingTrendSnap);
+      if (idx != null) insState.selectedTrendIdx = idx;
+    };
+    const scheduleTrendScrub = (clientX, snap) => {
+      pendingTrendX = clientX;
+      pendingTrendSnap = !!snap;
+      if (!trendRaf) {
+        trendRaf = window.requestAnimationFrame(flushTrendScrub);
       }
     };
-    trendCanvas.addEventListener('pointerdown', (e) => onTrendPoint(e.clientX));
-    trendCanvas.addEventListener('pointermove', (e) => { if (e.buttons) onTrendPoint(e.clientX); });
+
+    // Touch scrubbing with horizontal gesture lock (prevents Android WebView pointercancel freeze)
+    let tStartX = 0, tStartY = 0, tLastX = 0, tLock = null;
+    trendCanvas.addEventListener('touchstart', (e) => {
+      if (!e.touches || !e.touches.length) return;
+      const t = e.touches[0];
+      tStartX = tLastX = t.clientX;
+      tStartY = t.clientY;
+      tLock = null;
+      scheduleTrendScrub(t.clientX, false);
+    }, { passive: true });
+    trendCanvas.addEventListener('touchmove', (e) => {
+      if (!e.touches || !e.touches.length) return;
+      const t = e.touches[0];
+      tLastX = t.clientX;
+      const dx = Math.abs(t.clientX - tStartX);
+      const dy = Math.abs(t.clientY - tStartY);
+      if (tLock === null && (dx > 3 || dy > 3)) {
+        tLock = dx >= dy * 0.65 ? 'x' : 'y';
+      }
+      if (tLock !== 'y') {
+        if (e.cancelable) e.preventDefault();
+        scheduleTrendScrub(t.clientX, false);
+      }
+    }, { passive: false });
+    const onTouchFinish = () => {
+      if (tLock !== 'y') scheduleTrendScrub(tLastX, true);
+      tLock = null;
+    };
+    trendCanvas.addEventListener('touchend', onTouchFinish, { passive: true });
+    trendCanvas.addEventListener('touchcancel', onTouchFinish, { passive: true });
+
+    // Desktop mouse / pen pointer scrubbing
+    let mouseScrubbing = false;
+    trendCanvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
+      mouseScrubbing = true;
+      try { trendCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      scheduleTrendScrub(e.clientX, false);
+    });
+    trendCanvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || !mouseScrubbing) return;
+      scheduleTrendScrub(e.clientX, false);
+    });
+    const endMouseScrub = (e) => {
+      if (e.pointerType === 'touch' || !mouseScrubbing) return;
+      mouseScrubbing = false;
+      scheduleTrendScrub(e.clientX, true);
+    };
+    trendCanvas.addEventListener('pointerup', endMouseScrub);
+    trendCanvas.addEventListener('pointercancel', endMouseScrub);
 
     // Chat events
     document.getElementById('btn-chat-send').addEventListener('click', () => handleSendChat());
@@ -2262,8 +3259,8 @@
     document.querySelectorAll('#chat-quick-prompts .prompt-chip').forEach(chip => {
       chip.addEventListener('click', () => handleSendChat(chip.dataset.prompt));
     });
-    document.getElementById('chat-model-badge').addEventListener('click', () => switchTab('settings'));
-    document.getElementById('btn-chat-config').addEventListener('click', () => switchTab('settings'));
+    document.getElementById('chat-model-badge').addEventListener('click', () => openAiConfigPage());
+    document.getElementById('btn-chat-config').addEventListener('click', () => openAiConfigPage());
     document.getElementById('btn-chat-clear').addEventListener('click', () => {
       state.chatMessages = createDefaultState().chatMessages;
       saveState();
@@ -2271,9 +3268,49 @@
       showToast('已开启新对话');
     });
 
-    // Settings events
+    // Merged AI Service Subpage Navigation & Collapsibles
+    document.getElementById('btn-open-ai-config').addEventListener('click', () => openAiConfigPage());
+    document.getElementById('set-ai-avatar-mini').addEventListener('click', () => openAiConfigPage());
+    document.getElementById('btn-ai-config-back').addEventListener('click', () => closeAiConfigPage());
+
+    document.getElementById('btn-toggle-adv-cfg').addEventListener('click', () => {
+      const panel = document.getElementById('adv-cfg-panel');
+      const chev = document.getElementById('adv-cfg-chevron');
+      const open = panel.style.display === 'none';
+      panel.style.display = open ? 'block' : 'none';
+      if (chev) chev.classList.toggle('open', open);
+    });
+
+    document.getElementById('btn-toggle-persona-cfg').addEventListener('click', () => {
+      const panel = document.getElementById('persona-cfg-panel');
+      const chev = document.getElementById('persona-cfg-chevron');
+      const open = panel.style.display === 'none';
+      panel.style.display = open ? 'block' : 'none';
+      if (chev) chev.classList.toggle('open', open);
+    });
+
+    // Service Preset Toolbar & LLM Connection Events
     document.getElementById('cfg-provider').addEventListener('change', (e) => {
-      const p = DATA.LLM_PROVIDER_PRESETS.find(x => x.id === e.target.value);
+      const val = e.target.value || '';
+      updatePresetActionButtons();
+      if (val.startsWith('saved:')) {
+        const saved = (state.ai.savedPresets || []).find(x => ('saved:' + x.id) === val);
+        if (!saved) return;
+        state.ai.activePresetId = val;
+        document.getElementById('cfg-base-url').value = saved.baseUrl || '';
+        document.getElementById('cfg-api-key').value = saved.apiKey || '';
+        document.getElementById('cfg-model').value = saved.model || '';
+        state.ai.baseUrl = saved.baseUrl || '';
+        state.ai.apiKey = saved.apiKey || '';
+        state.ai.model = saved.model || '';
+        if (Array.isArray(saved.discoveredModels) && saved.discoveredModels.length) {
+          state.ai.discoveredModels = saved.discoveredModels.slice();
+        }
+        renderModelChips();
+        return;
+      }
+      state.ai.activePresetId = '';
+      const p = DATA.LLM_PROVIDER_PRESETS.find(x => x.id === val);
       if (!p) return;
       state.ai.provider = p.id;
       if (p.baseUrl) document.getElementById('cfg-base-url').value = p.baseUrl;
@@ -2286,6 +3323,20 @@
         renderModelChips();
       }
     });
+
+    document.getElementById('btn-preset-new').addEventListener('click', () => {
+      state.ai.activePresetId = '';
+      state.ai.provider = 'custom';
+      renderProviderPresetSelect();
+      document.getElementById('cfg-base-url').value = '';
+      document.getElementById('cfg-api-key').value = '';
+      document.getElementById('cfg-model').value = '';
+      document.getElementById('cfg-base-url').focus();
+      showToast('已切换至新建自定义配置');
+    });
+    document.getElementById('btn-preset-save').addEventListener('click', openSavePresetModal);
+    document.getElementById('btn-preset-rename').addEventListener('click', openRenamePresetModal);
+    document.getElementById('btn-preset-delete').addEventListener('click', deleteActiveSavedPreset);
 
     document.getElementById('btn-toggle-key').addEventListener('click', () => {
       const inp = document.getElementById('cfg-api-key');
@@ -2317,7 +3368,7 @@
       readLlmFormIntoState();
       const resBox = document.getElementById('cfg-test-result');
       resBox.style.display = 'block';
-      resBox.textContent = '⚡ 正在发送握手测试请求...';
+      resBox.textContent = '⚡ 正在发送测试消息...';
       try {
         const out = await LLM.testConnection(state.ai);
         saveState();
@@ -2330,19 +3381,23 @@
 
     document.getElementById('btn-save-llm').addEventListener('click', () => {
       readLlmFormIntoState();
+      if (state.ai.activePresetId && Array.isArray(state.ai.savedPresets)) {
+        const cur = state.ai.savedPresets.find(p => ('saved:' + p.id) === state.ai.activePresetId);
+        if (cur) {
+          cur.baseUrl = state.ai.baseUrl;
+          cur.apiKey = state.ai.apiKey;
+          cur.model = state.ai.model;
+          cur.discoveredModels = (state.ai.discoveredModels || []).slice();
+        }
+      }
       saveState();
       renderSettings();
-      showToast('大模型配置已保存 ✅');
+      showToast('AI 服务配置已保存 ✅');
     });
 
-    ['sw-stream', 'sw-context', 'sw-auto-book', 'sw-auto-comment'].forEach(id => {
-      document.getElementById(id).addEventListener('change', (e) => {
-        if (id === 'sw-stream') state.ai.stream = e.target.checked;
-        if (id === 'sw-context') state.ai.injectLedgerContext = e.target.checked;
-        if (id === 'sw-auto-book') state.ai.autoBookFromChat = e.target.checked;
-        if (id === 'sw-auto-comment') state.ai.autoAiComment = e.target.checked;
-        saveState();
-      });
+    document.getElementById('btn-open-ai-strategy').addEventListener('click', () => {
+      haptic(8);
+      openAiStrategyModal();
     });
 
     document.getElementById('sw-dark-mode').addEventListener('change', (e) => {
@@ -2394,19 +3449,28 @@
     document.getElementById('btn-save-persona').addEventListener('click', () => {
       state.companion.name = document.getElementById('cfg-ai-name').value.trim() || '沃玛';
       state.companion.userNickname = document.getElementById('cfg-user-nick').value.trim() || '小伙伴';
-      state.companion.systemPrompt = document.getElementById('cfg-system-prompt').value.trim() || DATA.DEFAULT_WARMA_PROMPT;
+      const rawPrompt = document.getElementById('cfg-system-prompt').value.trim();
+      state.companion.systemPrompt = rawPrompt || DATA.DEFAULT_WARMA_PROMPT;
       saveState();
-      syncAvatars();
-      showToast('角色与提示词设定已保存 ✨');
+      renderSettings();
+      showToast(rawPrompt ? '角色与提示词设定已保存 ✨' : '提示词已清空并恢复默认 ✨');
     });
 
     document.getElementById('set-manage-accounts').addEventListener('click', openAccountsModal);
     document.getElementById('set-manage-categories').addEventListener('click', () => openCategoryManagerModal('expense'));
     document.getElementById('set-manage-budget').addEventListener('click', openBudgetModal);
 
-    document.getElementById('btn-export-json').addEventListener('click', () => {
-      const fname = `沃玛记账备份_${DATA.fmtDate(new Date())}.json`;
-      downloadOrExportFile(fname, 'application/json', JSON.stringify(state, null, 2));
+    document.getElementById('btn-open-data-mgr').addEventListener('click', () => {
+      haptic(8);
+      openDataManagerModal();
+    });
+    document.getElementById('btn-open-diag-logs').addEventListener('click', () => {
+      haptic(8);
+      openDiagnosticLogsModal();
+    });
+    document.getElementById('btn-clear-cache').addEventListener('click', () => {
+      haptic(8);
+      openClearCacheModal();
     });
 
     document.getElementById('input-import-json').addEventListener('change', (e) => {
@@ -2419,45 +3483,17 @@
           if (!Array.isArray(imported.transactions)) throw new Error('无效的备份文件结构');
           localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
           state = loadState();
+          recordDiagLog('INFO', 'data', `Imported JSON backup (${state.transactions.length} txs)`);
           applyTheme();
+          closeModal();
           renderSettings();
           showToast('备份数据已成功恢复 🎉');
         } catch (err) {
+          recordDiagLog('ERROR', 'data', 'JSON import failed: ' + err.message);
           showToast('导入失败: ' + err.message);
         }
       };
       reader.readAsText(file);
-    });
-
-    document.getElementById('btn-export-csv').addEventListener('click', () => {
-      const header = '\uFEFF日期,时间,类型,分类,账户,金额,备注,AI点评\n';
-      const rows = state.transactions.map(t => {
-        const cat = state.categories.find(c => c.id === t.categoryId);
-        const acc = state.accounts.find(a => a.id === t.accountId);
-        const typeLbl = t.type === 'income' ? '收入' : (t.type === 'transfer' ? '转账' : '支出');
-        const esc = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
-        return [t.date, t.time || '', typeLbl, cat ? cat.name : '转账', acc ? acc.name : '', t.amount, esc(t.note), esc(t.aiComment)].join(',');
-      }).join('\n');
-      downloadOrExportFile(`沃玛记账明细_${DATA.fmtDate(new Date())}.csv`, 'text/csv', header + rows);
-    });
-
-    document.getElementById('btn-clear-demo').addEventListener('click', () => {
-      openModal('确认清空全部账单？', () => `
-        <p style="color:var(--text-sec);margin-bottom:14px;">此操作将清空所有收支账单明细（你的大模型 API 配置、人设与账户列表会保留）。确定要清空吗？</p>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-outline" id="c-cancel" style="flex:1;">取消</button>
-          <button class="btn btn-danger" id="c-confirm" style="flex:1;">确认清空</button>
-        </div>
-      `, (body) => {
-        body.querySelector('#c-cancel').addEventListener('click', closeModal);
-        body.querySelector('#c-confirm').addEventListener('click', () => {
-          state.transactions = [];
-          saveState();
-          closeModal();
-          refreshActiveView();
-          showToast('账单已清空');
-        });
-      });
     });
 
     // GitHub update settings
@@ -2494,6 +3530,7 @@
   }
 
   // Boot
+  recordDiagLog('INFO', 'boot', 'App started v' + getAppVersion());
   applyTheme();
   bindEvents();
   renderHome();

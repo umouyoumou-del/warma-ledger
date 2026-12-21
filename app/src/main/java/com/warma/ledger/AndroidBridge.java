@@ -26,6 +26,21 @@ public class AndroidBridge {
     }
 
     @JavascriptInterface
+    public String getCacheStatsJson() {
+        return act.getCacheStatsJson();
+    }
+
+    @JavascriptInterface
+    public String clearAppCacheJson() {
+        return act.clearAppCacheJson();
+    }
+
+    @JavascriptInterface
+    public String getDeviceSummaryJson() {
+        return act.getDeviceSummaryJson();
+    }
+
+    @JavascriptInterface
     public void openUrl(String url) {
         act.openExternalUrl(url);
     }
