@@ -57,7 +57,7 @@
     if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
     return (n / 1048576).toFixed(2) + ' MB';
   }
-  const APP_VERSION_FALLBACK = '1.0.1';
+  const APP_VERSION_FALLBACK = '2.1.1';
   const GITHUB_REPO = 'umouyoumou-del/warma-ledger';
   const GITHUB_RELEASES_API = 'https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest';
   const GITHUB_REPO_URL = 'https://github.com/' + GITHUB_REPO;
@@ -119,6 +119,8 @@
   let state = loadState();
   let activeTab = 'home';
   let aiConfigOpen = false;
+  let supportPageOpen = '';
+  let supportCopyResetTimer = null;
   let homeMonthOffset = 0;
   let homePartitionType = 'expense';
   let latestReleaseInfo = null;
@@ -401,10 +403,89 @@
     refreshActiveView();
   }
 
+  const SUPPORT_QQ_GROUP = '1054323144';
+
+  function openSupportSubpage(page) {
+    haptic(10);
+    closeModal(true);
+    const sub = document.getElementById('subpage-' + page);
+    if (!sub) return;
+    document.querySelectorAll('.support-overlay.open').forEach(el => {
+      el.classList.remove('open');
+      el.setAttribute('aria-hidden', 'true');
+    });
+    supportPageOpen = page;
+    sub.classList.add('open');
+    sub.setAttribute('aria-hidden', 'false');
+    const body = sub.querySelector('.support-body');
+    if (body) body.scrollTop = 0;
+  }
+
+  function closeSupportSubpage() {
+    if (!supportPageOpen) return;
+    const sub = document.getElementById('subpage-' + supportPageOpen);
+    if (sub) {
+      sub.classList.remove('open');
+      sub.setAttribute('aria-hidden', 'true');
+    }
+    supportPageOpen = '';
+  }
+
+  async function copySupportText(text, btn, labelEl) {
+    let ok = false;
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.copyText) {
+        window.AndroidBridge.copyText(text);
+        ok = true;
+      }
+    } catch (_) {}
+    if (!ok) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch (_) {}
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (_) {}
+    }
+    if (ok) {
+      showToast(`QQ群号 ${text} 已复制`);
+      if (btn && labelEl) {
+        btn.classList.add('copied');
+        labelEl.textContent = '已复制';
+        if (supportCopyResetTimer) clearTimeout(supportCopyResetTimer);
+        supportCopyResetTimer = setTimeout(() => {
+          btn.classList.remove('copied');
+          labelEl.textContent = '复制群号';
+          supportCopyResetTimer = null;
+        }, 1800);
+        haptic(14);
+      }
+    } else {
+      showToast(`复制失败，请手动记下 QQ 群号：${text}`);
+    }
+  }
+
   window.__handleAndroidBack = function () {
     const backdrop = document.getElementById('modal-backdrop');
     if (backdrop.classList.contains('open')) {
       closeModal();
+      return true;
+    }
+    if (supportPageOpen) {
+      closeSupportSubpage();
       return true;
     }
     if (aiConfigOpen) {
@@ -420,6 +501,7 @@
 
   // ================= TAB NAVIGATION =================
   function switchTab(tab) {
+    if (supportPageOpen) closeSupportSubpage();
     if (aiConfigOpen) {
       aiConfigOpen = false;
       const sub = document.getElementById('subpage-ai-config');
@@ -3476,6 +3558,20 @@
       haptic(8);
       openClearCacheModal();
     });
+
+    document.getElementById('btn-open-community').addEventListener('click', () => openSupportSubpage('community'));
+    document.getElementById('btn-open-reward').addEventListener('click', () => openSupportSubpage('reward'));
+    document.getElementById('btn-community-back').addEventListener('click', closeSupportSubpage);
+    document.getElementById('btn-reward-back').addEventListener('click', closeSupportSubpage);
+
+    const qqNumberEl = document.getElementById('support-qq-number');
+    if (qqNumberEl) qqNumberEl.textContent = SUPPORT_QQ_GROUP;
+    const copyQqBtn = document.getElementById('btn-copy-qq');
+    if (copyQqBtn) {
+      copyQqBtn.addEventListener('click', () => {
+        copySupportText(SUPPORT_QQ_GROUP, copyQqBtn, document.getElementById('support-copy-label'));
+      });
+    }
 
     document.getElementById('input-import-json').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];

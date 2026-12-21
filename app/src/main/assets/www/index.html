@@ -267,7 +267,7 @@
         <div class="card" style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
           <img src="assets/app_icon.png" alt="APP图标" style="width:56px;height:56px;border-radius:16px;box-shadow:var(--shadow-sm);object-fit:cover;background:#fff;flex-shrink:0;" />
           <div style="flex:1;min-width:0;">
-            <div style="font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:6px;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v1.0.1</span></div>
+            <div style="font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:6px;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v2.1.1</span></div>
             <div id="set-companion-summary" style="font-size:12px;color:var(--text-sec);margin-top:3px;">沃玛正在陪你温柔记录每一笔生活点滴 ✨</div>
           </div>
           <img id="set-ai-avatar-mini" src="assets/ai_avatar.jpg" alt="AI头像" title="点击进入 AI 服务配置" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);cursor:pointer;flex-shrink:0;" />
@@ -386,7 +386,32 @@
           <input type="file" id="input-import-json" accept=".json,application/json" style="display:none;" />
         </div>
 
-        <!-- Group 4: Compact Version & Updates -->
+        <!-- Group 4: Support & Feedback -->
+        <div class="settings-group">
+          <div class="settings-group-title">支持与反馈</div>
+          <div class="setting-item" id="btn-open-community">
+            <div class="setting-entry-icon support-entry-icon">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div class="setting-label">加入社区</div>
+              <div class="setting-desc">反馈建议、交流使用体验</div>
+            </div>
+            <span class="setting-chevron">›</span>
+          </div>
+          <div class="setting-item" id="btn-open-reward">
+            <div class="setting-entry-icon support-entry-icon support-entry-reward">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/><path d="M19.5 8.5c.7-.7 1.5-1.6 1.5-2.7A2.73 2.73 0 0 0 16 4a2.78 2.78 0 0 0-5 1.8c0 1.2.8 2 1.5 2.8L16 12Z"/></svg>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div class="setting-label">打赏作者</div>
+              <div class="setting-desc">请作者吃顿拼好饭~</div>
+            </div>
+            <span class="setting-chevron">›</span>
+          </div>
+        </div>
+
+        <!-- Group 5: Compact Version & Updates -->
         <div class="settings-group">
           <div class="settings-group-head-row">
             <span class="settings-group-title" style="padding:0;">版本与更新</span>
@@ -396,7 +421,7 @@
             <div style="flex:1;min-width:0;">
               <div style="display:flex;align-items:center;gap:7px;">
                 <span class="setting-label">检查应用更新</span>
-                <span id="set-current-ver" class="status-mini-pill" style="color:var(--primary);background:var(--primary-soft);">v1.0.1</span>
+                <span id="set-current-ver" class="status-mini-pill" style="color:var(--primary);background:var(--primary-soft);">v2.1.1</span>
               </div>
               <div class="setting-desc" id="update-status-text">上次检查：尚未检查</div>
             </div>
@@ -582,6 +607,70 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- SUPPORT SUBPAGE: JOIN COMMUNITY -->
+    <div class="subpage-overlay support-overlay support-community" id="subpage-community" aria-hidden="true">
+      <header class="subpage-header support-header">
+        <button class="subpage-back-btn" id="btn-community-back" type="button" title="返回">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="subpage-title">加入社区</span>
+      </header>
+      <div class="subpage-body support-body">
+        <div class="support-community-hero">
+          <h1>加入 QQ 用户群</h1>
+          <p>反馈建议、交流使用体验</p>
+        </div>
+
+        <div class="support-card support-qq-card">
+          <div class="support-qq-meta">
+            <div class="support-qq-label">QQ 群号</div>
+            <div class="support-qq-number" id="support-qq-number">1054323144</div>
+          </div>
+          <button class="support-copy-btn" id="btn-copy-qq" type="button" aria-label="复制 QQ 群号">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="support-copy-label">复制群号</span>
+          </button>
+        </div>
+
+        <div class="support-qr-card support-qr-card-light">
+          <div class="support-qr-image-wrap">
+            <img src="assets/support_qq_group.jpg" alt="沃玛记账 QQ 用户群二维码，群号 1054323144" loading="lazy" />
+          </div>
+          <div class="support-qr-caption">扫一扫二维码，加入群聊</div>
+        </div>
+        <div class="support-note">加群后请先阅读群公告，友善交流，一起把沃玛记账做得更好。</div>
+      </div>
+    </div>
+
+    <!-- SUPPORT SUBPAGE: REWARD AUTHOR -->
+    <div class="subpage-overlay support-overlay support-reward" id="subpage-reward" aria-hidden="true">
+      <header class="subpage-header support-header">
+        <button class="subpage-back-btn" id="btn-reward-back" type="button" title="返回">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="subpage-title">打赏作者</span>
+      </header>
+      <div class="subpage-body support-body">
+        <div class="support-reward-hero">
+          <p class="support-reward-subtitle">请作者吃顿拼好饭~</p>
+          <div class="support-sticker">
+            <span class="support-sticker-top">我很可爱</span>
+            <img src="assets/support_reward_mascot.jpg" alt="沃玛记账作者角色插画" />
+            <span class="support-sticker-bottom">请给我小面包</span>
+          </div>
+        </div>
+
+        <div class="support-card support-pay-card">
+          <div class="support-pay-label">微信</div>
+          <div class="support-pay-image-wrap">
+            <img src="assets/support_wechat_pay.jpg" alt="微信打赏二维码" loading="lazy" />
+          </div>
+          <div class="support-pay-caption">使用微信扫一扫，感谢你的支持 ♡</div>
+        </div>
+        <div class="support-note">打赏完全自愿，沃玛记账会继续认真陪你记录每一笔生活。</div>
       </div>
     </div>
   </div>

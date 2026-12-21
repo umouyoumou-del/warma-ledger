@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             if (info != null && info.versionName != null) return info.versionName;
         } catch (Exception ignored) {
         }
-        return "1.0.1";
+        return "2.1.1";
     }
 
     private void accumDirStats(File dir, long[] acc) {
