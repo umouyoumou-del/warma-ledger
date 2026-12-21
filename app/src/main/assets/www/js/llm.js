@@ -24,11 +24,15 @@ window.WARMA_LLM = (function () {
     const st = pendingStreams.get(reqId);
     if (!st) return;
     pendingStreams.delete(reqId);
+    const ms = Date.now() - (st.t0 || Date.now());
     if (status >= 200 && status < 400 && !st.aborted) {
+      diag('info', `SSE stream ok (${status}, ${ms}ms) ${st.safeUrl || ''}`);
       st.resolve({ content: st.content, reasoning: st.reasoning });
     } else if (st.aborted) {
+      diag('warn', `SSE stream aborted (${ms}ms) ${st.safeUrl || ''}`);
       st.resolve({ content: st.content, reasoning: st.reasoning, aborted: true });
     } else {
+      diag('error', `SSE stream error (${status}, ${ms}ms) ${st.safeUrl || ''}: ${err || ''}`);
       st.reject(new Error(err || ('HTTP ' + status)));
     }
   };
@@ -37,9 +41,24 @@ window.WARMA_LLM = (function () {
     return typeof window.AndroidBridge !== 'undefined' && !!window.AndroidBridge.isNativeAndroid;
   }
 
+  function safeHost(urlStr) {
+    try {
+      const u = new URL(urlStr);
+      return u.protocol + '//' + u.host + u.pathname;
+    } catch (_) {
+      return String(urlStr || '').split('?')[0].slice(0, 80);
+    }
+  }
+
+  function diag(level, msg) {
+    if (typeof window.__warmaDiagLog === 'function') {
+      try { window.__warmaDiagLog(level, 'llm', msg); } catch (_) {}
+    }
+  }
+
   function resolveEndpoints(rawBaseUrl) {
     let u = (rawBaseUrl || '').trim().replace(/\/+$/, '');
-    if (!u) throw new Error('请先在「设置 → 大模型配置」中填写 API Base URL');
+    if (!u) throw new Error('请先在「设置 → AI 服务配置」中填写服务地址 (Base URL)');
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
 
     if (/\/chat\/completions$/i.test(u)) {
@@ -84,10 +103,23 @@ window.WARMA_LLM = (function () {
 
   async function httpRequest(method, url, headers, bodyObj, timeoutMs) {
     const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
+    const t0 = Date.now();
+    const target = safeHost(url);
     if (hasNativeBridge()) {
       const reqId = 'req_' + Date.now() + '_' + (seq++);
       return new Promise((resolve, reject) => {
-        pendingHttp.set(reqId, { resolve, reject });
+        pendingHttp.set(reqId, {
+          resolve: (out) => {
+            const ms = Date.now() - t0;
+            diag(out.status >= 400 ? 'error' : 'info', `${method} ${target} -> HTTP ${out.status} (${ms}ms)`);
+            resolve(out);
+          },
+          reject: (err) => {
+            const ms = Date.now() - t0;
+            diag('error', `${method} ${target} failed (${ms}ms): ${err && err.message ? err.message : err}`);
+            reject(err);
+          }
+        });
         window.AndroidBridge.httpRequestAsync(
           reqId,
           method,
@@ -109,7 +141,13 @@ window.WARMA_LLM = (function () {
         signal: ctrl.signal
       });
       const text = await resp.text();
+      const ms = Date.now() - t0;
+      diag(resp.status >= 400 ? 'error' : 'info', `${method} ${target} -> HTTP ${resp.status} (${ms}ms)`);
       return { status: resp.status, body: text, error: '' };
+    } catch (err) {
+      const ms = Date.now() - t0;
+      diag('error', `${method} ${target} failed (${ms}ms): ${err && err.message ? err.message : err}`);
+      throw err;
     } finally {
       clearTimeout(timer);
     }
@@ -222,6 +260,8 @@ window.WARMA_LLM = (function () {
           content: '',
           reasoning: '',
           aborted: false,
+          t0: Date.now(),
+          safeUrl: safeHost(chatUrl),
           resolve,
           reject,
           handleLine(line) {

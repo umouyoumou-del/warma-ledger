@@ -28,15 +28,6 @@ window.WARMA_DATA = (function () {
       bg: '#F5FCFA'
     },
     {
-      id: 'taro_purple',
-      name: '芋泥奶紫',
-      primary: '#8B6CE8',
-      primaryLight: '#B199F5',
-      primaryDark: '#6C4DC9',
-      primarySoft: '#EFEAFE',
-      bg: '#F9F7FF'
-    },
-    {
       id: 'amber_sun',
       name: '布丁暖阳橙',
       primary: '#E68A2E',
@@ -44,6 +35,15 @@ window.WARMA_DATA = (function () {
       primaryDark: '#C46E18',
       primarySoft: '#FFF0E0',
       bg: '#FFFBF5'
+    },
+    {
+      id: 'taro_purple',
+      name: '芋泥奶紫',
+      primary: '#8B6CE8',
+      primaryLight: '#B199F5',
+      primaryDark: '#6C4DC9',
+      primarySoft: '#EFEAFE',
+      bg: '#F9F7FF'
     }
   ];
 

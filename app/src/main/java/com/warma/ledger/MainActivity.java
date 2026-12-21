@@ -24,6 +24,7 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -118,7 +119,95 @@ public class MainActivity extends Activity {
             if (info != null && info.versionName != null) return info.versionName;
         } catch (Exception ignored) {
         }
-        return "1.0.0";
+        return "1.0.1";
+    }
+
+    private void accumDirStats(File dir, long[] acc) {
+        if (dir == null || !dir.exists()) return;
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File f : children) {
+            if (f.isDirectory()) {
+                accumDirStats(f, acc);
+            } else if (f.isFile()) {
+                acc[0] += 1;
+                acc[1] += f.length();
+            }
+        }
+    }
+
+    private void deleteDirContents(File dir, long[] acc) {
+        if (dir == null || !dir.exists()) return;
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File f : children) {
+            if (f.isDirectory()) {
+                deleteDirContents(f, acc);
+                try { f.delete(); } catch (Exception ignored) {}
+            } else if (f.isFile()) {
+                long len = f.length();
+                try {
+                    if (f.delete()) {
+                        acc[0] += 1;
+                        acc[1] += len;
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    String getCacheStatsJson() {
+        long[] acc = new long[]{0L, 0L};
+        try {
+            accumDirStats(getCacheDir(), acc);
+            File ext = getExternalCacheDir();
+            if (ext != null) accumDirStats(ext, acc);
+            JSONObject obj = new JSONObject();
+            obj.put("files", acc[0]);
+            obj.put("bytes", acc[1]);
+            return obj.toString();
+        } catch (Exception ignored) {
+            return "{\"files\":0,\"bytes\":0}";
+        }
+    }
+
+    String clearAppCacheJson() {
+        long[] acc = new long[]{0L, 0L};
+        try {
+            deleteDirContents(getCacheDir(), acc);
+            File ext = getExternalCacheDir();
+            if (ext != null) deleteDirContents(ext, acc);
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (webView != null) {
+                        try { webView.clearCache(false); } catch (Exception ignored) {}
+                    }
+                }
+            });
+            JSONObject obj = new JSONObject();
+            obj.put("clearedFiles", acc[0]);
+            obj.put("clearedBytes", acc[1]);
+            return obj.toString();
+        } catch (Exception ignored) {
+            return "{\"clearedFiles\":0,\"clearedBytes\":0}";
+        }
+    }
+
+    String getDeviceSummaryJson() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            JSONObject obj = new JSONObject();
+            obj.put("versionName", info != null && info.versionName != null ? info.versionName : "1.0.1");
+            obj.put("versionCode", info != null ? info.versionCode : 3);
+            obj.put("sdkInt", Build.VERSION.SDK_INT);
+            obj.put("release", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "");
+            obj.put("brand", Build.BRAND != null ? Build.BRAND : "");
+            obj.put("model", Build.MODEL != null ? Build.MODEL : "");
+            return obj.toString();
+        } catch (Exception ignored) {
+            return "{}";
+        }
     }
 
     void openExternalUrl(String url) {
