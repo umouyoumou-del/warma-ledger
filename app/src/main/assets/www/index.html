@@ -87,6 +87,15 @@
           </div>
         </div>
 
+        <!-- 支出曲线（底部通栏长条） -->
+        <div class="card tappable" id="card-spend-curve" style="margin-bottom:14px;">
+          <div class="card-header">
+            <span class="card-title">近7日支出曲线</span>
+            <span class="card-action" id="home-7d-total">近7日 ¥0.00 ›</span>
+          </div>
+          <canvas id="canvas-home-spend-curve" height="112"></canvas>
+        </div>
+        
         <!-- 分区的收支情况 -->
         <div class="card" style="margin-bottom:14px;">
           <div class="card-header">
@@ -110,15 +119,6 @@
             </span>
           </div>
           <div id="home-channel-overview" class="channel-grid"></div>
-        </div>
-
-        <!-- 支出曲线（底部通栏长条） -->
-        <div class="card tappable" id="card-spend-curve" style="margin-bottom:14px;">
-          <div class="card-header">
-            <span class="card-title">近7日支出曲线</span>
-            <span class="card-action" id="home-7d-total">近7日 ¥0.00 ›</span>
-          </div>
-          <canvas id="canvas-home-spend-curve" height="112"></canvas>
         </div>
       </section>
 

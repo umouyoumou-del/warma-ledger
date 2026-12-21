@@ -790,7 +790,7 @@ input, textarea, select {
 .chat-input-bar textarea {
   flex: 1;
   max-height: 96px;
-  min-height: 40px;
+  min-height: 54px;
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--bg-input);
@@ -850,7 +850,7 @@ input, textarea, select {
   font-weight: 600;
 }
 .setting-desc {
-  font-size: 11.5px;
+  font-size: 10px;
   color: var(--text-sec);
   margin-top: 2px;
 }
@@ -984,9 +984,9 @@ input, textarea, select {
 .nav-fab {
   width: 50px;
   height: 50px;
-  border-radius: 17px;
+  border-radius: 25px;
   border: none;
-  margin: 2px auto 0;
+  margin: -32px auto 0;
   background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   color: #fff;
   font-size: 27px;

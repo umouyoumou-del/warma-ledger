@@ -1381,7 +1381,7 @@
     if (!text) return;
     if (customPrompt == null) {
       input.value = '';
-      input.style.height = '40px';
+      input.style.height = '54px';
     }
 
     haptic(10);
