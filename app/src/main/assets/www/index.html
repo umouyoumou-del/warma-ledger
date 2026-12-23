@@ -26,8 +26,16 @@
             </div>
           </div>
           <div class="header-actions">
-            <button class="icon-btn" id="btn-toggle-privacy" title="隐藏/显示金额">👁️</button>
-            <button class="icon-btn" id="btn-open-search" title="搜索账单">🔍</button>
+            <button class="icon-btn" id="btn-toggle-privacy" title="隐藏/显示金额">
+              <svg class="icon" width="22" height="22" aria-hidden="true">
+                <use href="/assets/icons.svg#hide"></use>
+              </svg>
+            </button>
+            <button class="icon-btn" id="btn-open-search" title="搜索账单">
+              <svg class="icon" width="22" height="22" aria-hidden="true">
+                  <use href="/assets/icons.svg#search"></use>
+              </svg>
+            </button>
             <button class="icon-btn" id="btn-open-accounts" title="账户中心">💳</button>
           </div>
         </header>
@@ -313,7 +321,7 @@
           </div>
           <div class="setting-item">
             <div>
-              <div class="setting-label">深色夜间模式</div>
+              <div class="setting-label">深色模式</div>
               <div class="setting-desc">护眼暗色界面</div>
             </div>
             <label class="switch"><input type="checkbox" id="sw-dark-mode" /><span class="slider"></span></label>

@@ -2148,3 +2148,7 @@ input, textarea, select {
   color: #04141E;
   background: linear-gradient(135deg, #7DD0FF, #4BAEF3);
 }
+
+.svg-icon {
+  stroke: #000;
+}

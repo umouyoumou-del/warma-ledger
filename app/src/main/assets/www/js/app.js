@@ -322,6 +322,7 @@
       if (window.AndroidBridge && window.AndroidBridge.setSystemBars) {
         window.AndroidBridge.setSystemBars('#151316', '#201D22', false);
       }
+      
     } else {
       root.removeAttribute('data-theme-mode');
       root.style.setProperty('--bg', preset.bg);
