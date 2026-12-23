@@ -57,7 +57,7 @@
     if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
     return (n / 1048576).toFixed(2) + ' MB';
   }
-  const APP_VERSION_FALLBACK = '2.1.1';
+  const APP_VERSION_FALLBACK = '2.1.2';
   const GITHUB_REPO = 'umouyoumou-del/warma-ledger';
   const GITHUB_RELEASES_API = 'https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest';
   const GITHUB_REPO_URL = 'https://github.com/' + GITHUB_REPO;
@@ -2689,14 +2689,6 @@
     const bar = document.getElementById('update-progress-bar');
     const pctEl = document.getElementById('update-progress-pct');
 
-    if (code === 'permission_required') {
-      if (msgEl) {
-        msgEl.style.display = 'block';
-        msgEl.textContent = '请在系统页面允许「沃玛记账」安装未知来源应用，授权返回后将自动开始下载。';
-      }
-      if (btn) { btn.disabled = true; btn.textContent = '等待授权...'; }
-      return;
-    }
     if (code === 'downloading') {
       if (wrap) wrap.style.display = 'block';
       if (lbl) lbl.textContent = '正在下载安装包...';
@@ -2704,19 +2696,48 @@
       if (msgEl) msgEl.style.display = 'none';
       return;
     }
-    if (code === 'downloaded' || code === 'installing') {
+    if (code === 'downloaded') {
       if (wrap) wrap.style.display = 'block';
       if (bar) bar.style.width = '100%';
       if (pctEl) pctEl.textContent = '100%';
-      if (lbl) lbl.textContent = code === 'installing' ? '已调起安装器，请按系统提示完成更新' : '下载完成，正在调起安装器...';
-      if (btn) { btn.disabled = true; btn.textContent = code === 'installing' ? '已调起安装器' : '准备安装...'; }
-      if (code === 'installing' && msgEl) {
+      if (lbl) lbl.textContent = '下载完成，准备安装...';
+      if (btn) { btn.disabled = true; btn.textContent = '准备安装...'; }
+      return;
+    }
+    if (code === 'installing') {
+      if (wrap) wrap.style.display = 'block';
+      if (bar) bar.style.width = '100%';
+      if (pctEl) pctEl.textContent = '100%';
+      if (lbl) lbl.textContent = '等待系统确认安装...';
+      if (btn) { btn.disabled = true; btn.textContent = '等待系统确认'; }
+      if (msgEl) {
         msgEl.style.display = 'block';
-        msgEl.textContent = '已打开系统安装界面，请按提示完成安装。安装完成后重新打开应用即可使用新版本。';
+        msgEl.textContent = '已交给系统包管理器。请按系统提示完成安装，安装完成后重新打开应用即可使用新版本。';
       }
       return;
     }
-    if (code === 'error' || code === 'permission_denied') {
+    if (code === 'installed') {
+      if (wrap) wrap.style.display = 'block';
+      if (bar) bar.style.width = '100%';
+      if (pctEl) pctEl.textContent = '100%';
+      if (lbl) lbl.textContent = '安装完成';
+      if (btn) { btn.disabled = true; btn.textContent = '已安装'; }
+      if (msgEl) {
+        msgEl.style.display = 'block';
+        msgEl.textContent = '安装完成，请重新打开应用使用新版本。';
+      }
+      return;
+    }
+    if (code === 'install_cancelled') {
+      if (lbl) lbl.textContent = '安装已取消';
+      if (msgEl) {
+        msgEl.style.display = 'block';
+        msgEl.textContent = '已取消安装。';
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '重试安装'; }
+      return;
+    }
+    if (code === 'error') {
       if (msgEl) {
         msgEl.style.display = 'block';
         msgEl.textContent = '更新失败：' + (message || '未知错误');

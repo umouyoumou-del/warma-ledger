@@ -4,13 +4,13 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -35,8 +35,11 @@ import java.util.Iterator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
+    static volatile MainActivity sCurrent;
+
     static final int REQ_FILE_CHOOSER = 1001;
     static final int REQ_SAVE_DOCUMENT = 1002;
 
@@ -46,16 +49,15 @@ public class MainActivity extends Activity {
     final Handler mainHandler = new Handler(Looper.getMainLooper());
     final ExecutorService httpPool = Executors.newCachedThreadPool();
     final ConcurrentHashMap<String, HttpURLConnection> activeStreams = new ConcurrentHashMap<>();
+    final AtomicBoolean updateDownloadInFlight = new AtomicBoolean(false);
 
-    volatile boolean pendingUpdatePermission = false;
-    volatile String pendingUpdateUrl = null;
-    volatile String pendingUpdateFileName = null;
     final UpdateInstallManager updateInstallManager = new UpdateInstallManager(this);
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        sCurrent = this;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         Window window = getWindow();
@@ -119,7 +121,7 @@ public class MainActivity extends Activity {
             if (info != null && info.versionName != null) return info.versionName;
         } catch (Exception ignored) {
         }
-        return "2.1.1";
+        return "2.1.2";
     }
 
     private void accumDirStats(File dir, long[] acc) {
@@ -198,8 +200,8 @@ public class MainActivity extends Activity {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             JSONObject obj = new JSONObject();
-            obj.put("versionName", info != null && info.versionName != null ? info.versionName : "1.0.1");
-            obj.put("versionCode", info != null ? info.versionCode : 3);
+            obj.put("versionName", info != null && info.versionName != null ? info.versionName : "2.1.2");
+            obj.put("versionCode", info != null ? info.versionCode : 5);
             obj.put("sdkInt", Build.VERSION.SDK_INT);
             obj.put("release", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "");
             obj.put("brand", Build.BRAND != null ? Build.BRAND : "");
@@ -228,13 +230,34 @@ public class MainActivity extends Activity {
         updateInstallManager.installApkUpdate(trimmed, fileName);
     }
 
-    void requestInstallPermissionScreen() {
-        try {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception e) {
-            emitUpdateStatus("error", "无法打开安装权限设置页面: " + e.getMessage());
+    void onPackageInstallerResult(int status, String message) {
+        String detail = (message == null || message.trim().isEmpty()) ? "" : "：" + message;
+        switch (status) {
+            case PackageInstaller.STATUS_SUCCESS:
+                emitUpdateStatus("installed", "安装完成，请重新打开应用");
+                break;
+            case PackageInstaller.STATUS_FAILURE_ABORTED:
+                emitUpdateStatus("install_cancelled", "已取消安装");
+                break;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED:
+                emitUpdateStatus("error", "系统阻止了安装" + detail);
+                break;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT:
+                emitUpdateStatus("error", "安装包签名或版本与已安装应用冲突" + detail);
+                break;
+            case PackageInstaller.STATUS_FAILURE_INVALID:
+                emitUpdateStatus("error", "安装包无效或已损坏" + detail);
+                break;
+            case PackageInstaller.STATUS_FAILURE_STORAGE:
+                emitUpdateStatus("error", "存储空间不足或存储异常" + detail);
+                break;
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
+                emitUpdateStatus("error", "安装包与当前系统或设备不兼容" + detail);
+                break;
+            case PackageInstaller.STATUS_FAILURE:
+            default:
+                emitUpdateStatus("error", "系统包管理器安装失败" + detail);
+                break;
         }
     }
 
@@ -247,29 +270,6 @@ public class MainActivity extends Activity {
         String safePct = String.format(java.util.Locale.US, "%.1f", pct);
         evalJs("window.__onNativeUpdateProgress && window.__onNativeUpdateProgress(" +
                 safePct + "," + downloaded + "," + total + "," + JSONObject.quote(stage) + ")");
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (pendingUpdatePermission) {
-            boolean canInstall = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
-            if (canInstall) {
-                pendingUpdatePermission = false;
-                final String u = pendingUpdateUrl;
-                final String fn = pendingUpdateFileName;
-                pendingUpdateUrl = null;
-                pendingUpdateFileName = null;
-                if (u != null) {
-                    updateInstallManager.startDownload(u, fn);
-                }
-            } else {
-                pendingUpdatePermission = false;
-                pendingUpdateUrl = null;
-                pendingUpdateFileName = null;
-                emitUpdateStatus("permission_denied", "未授予安装未知来源应用权限，请重新点击“下载并安装”");
-            }
-        }
     }
 
     @Override
@@ -328,6 +328,7 @@ public class MainActivity extends Activity {
         }
         activeStreams.clear();
         httpPool.shutdownNow();
+        if (sCurrent == this) sCurrent = null;
         if (webView != null) {
             webView.destroy();
         }

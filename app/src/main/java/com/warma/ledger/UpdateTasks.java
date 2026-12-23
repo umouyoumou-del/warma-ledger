@@ -1,7 +1,9 @@
 package com.warma.ledger;
 
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
+import android.content.pm.PackageInstaller;
 import android.os.Build;
 
 import java.io.BufferedInputStream;
@@ -10,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -21,33 +24,106 @@ final class UpdateInstallManager {
     }
 
     void installApkUpdate(String urlStr, String fileName) {
-        if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()) {
-            act.pendingUpdateUrl = urlStr;
-            act.pendingUpdateFileName = fileName;
-            act.pendingUpdatePermission = true;
-            act.emitUpdateStatus("permission_required", "需要允许安装未知来源应用");
-            act.requestInstallPermissionScreen();
-            return;
-        }
         startDownload(urlStr, fileName);
     }
 
     void startDownload(String urlStr, String fileName) {
+        if (!act.updateDownloadInFlight.compareAndSet(false, true)) {
+            act.emitUpdateStatus("downloading", "已有更新包正在下载");
+            return;
+        }
         act.emitUpdateStatus("downloading", "开始下载更新安装包");
-        act.httpPool.execute(new DownloadUpdateTask(act, urlStr, fileName));
+        try {
+            act.httpPool.execute(new DownloadUpdateTask(act, urlStr, fileName));
+        } catch (Exception e) {
+            act.updateDownloadInFlight.set(false);
+            act.emitUpdateStatus("error", "无法启动下载任务: " + safeMessage(e));
+        }
     }
 
-    void launchInstaller(File apkFile) {
+    void installDownloadedApk(File apkFile) {
+        PackageInstaller.Session session = null;
+        boolean committed = false;
         try {
-            Uri uri = Uri.parse("content://" + ApkFileProvider.AUTHORITY + "/" + Uri.encode(apkFile.getName()));
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            act.startActivity(intent);
-            act.emitUpdateStatus("installing", "已调起系统安装器");
+            if (!apkFile.isFile() || apkFile.length() <= 0) {
+                throw new IOException("安装包文件不存在");
+            }
+            PackageInstaller installer = act.getPackageManager().getPackageInstaller();
+            if (installer == null) throw new IOException("系统包管理器不可用");
+
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setSize(apkFile.length());
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+            }
+
+            int sessionId = installer.createSession(params);
+            session = installer.openSession(sessionId);
+            try (InputStream in = new FileInputStream(apkFile);
+                 OutputStream out = session.openWrite("base.apk", 0, apkFile.length())) {
+                byte[] buf = new byte[16384];
+                long copied = 0;
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                    copied += n;
+                }
+                if (copied != apkFile.length()) throw new IOException("读取安装包不完整");
+                session.fsync(out);
+            }
+
+            Intent resultIntent = new Intent(act, InstallResultReceiver.class);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pendingResult = PendingIntent.getBroadcast(act, sessionId, resultIntent, flags);
+            session.commit(pendingResult.getIntentSender());
+            committed = true;
+            act.emitUpdateStatus("installing", "已交给系统包管理器，请按系统提示确认安装");
         } catch (Exception e) {
-            act.emitUpdateStatus("error", "无法调起安装器: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+            if (session != null && !committed) {
+                try { session.abandon(); } catch (Exception ignored) {}
+            }
+            act.emitUpdateStatus("error", "无法调用系统包管理器: " + safeMessage(e));
+        } finally {
+            if (session != null) {
+                try { session.close(); } catch (Exception ignored) {}
+            }
         }
+    }
+
+    static void handleInstallResult(Context context, Intent intent) {
+        if (intent == null) return;
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    context.startActivity(confirm);
+                } catch (Exception e) {
+                    MainActivity current = MainActivity.sCurrent;
+                    if (current != null) {
+                        current.emitUpdateStatus("error", "无法打开系统安装界面: " + safeMessage(e));
+                    }
+                }
+            } else {
+                MainActivity current = MainActivity.sCurrent;
+                if (current != null) {
+                    current.emitUpdateStatus("error", "系统未返回安装确认界面");
+                }
+            }
+            return;
+        }
+        MainActivity current = MainActivity.sCurrent;
+        if (current != null) current.onPackageInstallerResult(status, message);
+    }
+
+    static String safeMessage(Throwable e) {
+        if (e == null) return "未知错误";
+        String msg = e.getMessage();
+        return (msg == null || msg.trim().isEmpty()) ? e.getClass().getSimpleName() : msg;
     }
 }
 
@@ -167,11 +243,11 @@ final class DownloadUpdateTask implements Runnable {
 
             act.emitUpdateProgress(100.0, downloaded, downloaded, "downloaded");
             act.emitUpdateStatus("downloaded", "下载完成");
-            new UpdateInstallManager(act).launchInstaller(targetFile);
+            act.updateInstallManager.installDownloadedApk(targetFile);
         } catch (Exception e) {
-            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            act.emitUpdateStatus("error", msg);
+            act.emitUpdateStatus("error", UpdateInstallManager.safeMessage(e));
         } finally {
+            act.updateDownloadInFlight.set(false);
             if (out != null) {
                 try { out.close(); } catch (Exception ignored) {}
             }

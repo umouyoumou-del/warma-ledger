@@ -11,7 +11,7 @@
   - 第二页还内置「账单明细」视图，可按周期、类型与关键词筛选，点击账单可编辑或删除。
 - **AI 聊天记账**：支持 DeepSeek、OpenAI、Gemini（OpenAI 兼容）、硅基流动、通义千问、Kimi、智谱 GLM、Ollama 及自定义 OpenAI 兼容接口；支持获取模型列表、连接测试、SSE 流式回复、思考过程展示、账本上下文注入，以及对话自动识别账单入账（`<accounting>` 协议）。未配置 API Key 时自动回退到本地离线规则。
 - **主题与个性化**：多套主题色、深色模式、金额隐私隐藏、自定义 AI 名称/称呼/头像与系统提示词。
-- **在线更新**：启动时或手动从 `umouyoumou-del/warma-ledger` 的 GitHub Releases 获取最新版本，发现新版本后应用内直接下载 APK 并调起 Android 系统安装器（Android 8+ 会引导授予「安装未知应用」权限）。
+- **在线更新**：启动时或手动从 `umouyoumou-del/warma-ledger` 的 GitHub Releases 获取最新版本，发现新版本后应用内下载 APK，并把安装包交给 Android 系统包管理器（`PackageInstaller` 会话）确认和安装。
 - **数据备份**：完整 JSON 备份导出/导入，CSV 账单导出，账号清空与恢复默认人设/头像。
 
 ## 截图
@@ -22,10 +22,10 @@
 
 ## 版本与下载
 
-当前首个发行版：**v1.0.0**（`versionCode 2`，支持 Android 7.0+）
+当前仓库版本：**v2.1.2**（`versionCode 5`，支持 Android 7.0+）；最新已发布版本为 v2.1.1。
 
 - Releases 页面：<https://github.com/umouyoumou-del/warma-ledger/releases>
-- 安装包资源：`warma-ledger-v1.0.0.apk`
+- 安装包资源（最新发布）：`warma-ledger-v2.1.1.apk`
 - 应用包名：`com.warma.ledger`
 
 ## 自动更新说明
@@ -38,7 +38,8 @@ https://api.github.com/repos/umouyoumou-del/warma-ledger/releases/latest
 
 - 通过对比 Release 的 `tag_name`（去掉前缀 `v`）与当前应用版本决定是否有更新。
 - 发现更新时读取 Release Assets 中的 `.apk` 文件，支持点击「下载并安装」。
-- 下载由 Android 原生端完成（`UpdateTasks.java`），带进度回调；APK 保存至应用缓存目录，通过自定义 `ApkFileProvider` 以 `content://` 安全共享给系统安装器。
+- 下载由 Android 原生端完成（`UpdateTasks.java`），带进度回调；下载完成后写入系统 `PackageInstaller` 会话，由系统包管理器处理安装确认和实际安装，应用侧可收到安装完成、取消或失败的结果。
+- Android 8+ 要求发起安装的应用在清单中声明 `REQUEST_INSTALL_PACKAGES`，因此该声明仍需保留；它只表示允许向系统请求安装，不代表应用可以静默安装，系统仍会显示确认界面并按用户授权执行。
 - 更新安装包必须使用与已安装应用相同的签名密钥，否则系统会阻止覆盖安装。
 
 后续发布新版本时：
@@ -78,7 +79,7 @@ python build_apk.py
 app/
   src/main/
     AndroidManifest.xml
-    java/com/warma/ledger/   # WebView 容器、JS Bridge、更新下载与 APK 文件 Provider
+    java/com/warma/ledger/   # WebView 容器、JS Bridge、更新下载与系统包管理器安装
     res/                     # 图标、主题、资源
     assets/www/              # 前端页面（HTML/CSS/JS）与图标/头像资源
 build_apk.py                 # 无 Gradle 的轻量化打包脚本
