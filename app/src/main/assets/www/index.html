@@ -15,7 +15,7 @@
         <header class="greeting-header">
           <div class="companion-pill" id="home-companion-entry">
             <div class="avatar-ring">
-              <img id="home-ai-avatar" src="assets/ai_avatar.jpg" alt="AI头像" />
+              <img id="home-ai-avatar" src="assets/ai/avatar.jpg" alt="AI头像" />
               <span class="mood-dot" id="home-mood-dot">🍮</span>
             </div>
             <div class="greeting-texts">
@@ -27,16 +27,20 @@
           </div>
           <div class="header-actions">
             <button class="icon-btn" id="btn-toggle-privacy" title="隐藏/显示金额">
-              <svg class="icon" width="22" height="22" aria-hidden="true">
-                <use href="/assets/icons.svg#hide"></use>
+              <svg width="22" height="22" aria-hidden="true">
+                <use href="assets/icons.svg#hide"></use>
               </svg>
             </button>
             <button class="icon-btn" id="btn-open-search" title="搜索账单">
-              <svg class="icon" width="22" height="22" aria-hidden="true">
-                  <use href="/assets/icons.svg#search"></use>
+              <SVG width="22" height="22" aria-hidden="true">
+                <use href="assets/icons.svg#search"></use>
               </svg>
             </button>
-            <button class="icon-btn" id="btn-open-accounts" title="账户中心">💳</button>
+            <button class="icon-btn" id="btn-open-accounts" title="账户中心">              
+              <svg width="22" height="22" aria-hidden="true">
+                <use href="assets/icons.svg#account"></use>
+              </svg>
+            </button>
           </div>
         </header>
 
@@ -69,7 +73,7 @@
 
         <!-- Companion Live Tip -->
         <div class="companion-tip-card tappable" id="home-tip-banner">
-          <img id="home-tip-avatar" src="assets/ai_avatar.jpg" alt="沃玛" />
+          <img id="home-tip-avatar" src="assets/ai/avatar.jpg" alt="沃玛" />
           <div class="companion-tip-text" id="home-tip-text">
             点我可以直接跟沃玛聊天记账噢！比如对我说：“午饭吃拉面花了28元用微信付”~
           </div>
@@ -235,7 +239,7 @@
       <section id="page-chat" class="tab-page">
         <div class="chat-topbar">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <img id="chat-top-avatar" src="assets/ai_avatar.jpg" alt="AI" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--primary-soft);cursor:pointer;" />
+            <img id="chat-top-avatar" src="assets/ai/avatar.jpg" alt="AI" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--primary-soft);cursor:pointer;" />
             <div style="min-width:0;">
               <div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px;">
                 <span id="chat-top-name">沃玛</span>
@@ -278,7 +282,7 @@
             <div style="font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:6px;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v2.1.2</span></div>
             <div id="set-companion-summary" style="font-size:12px;color:var(--text-sec);margin-top:3px;">沃玛正在陪你温柔记录每一笔生活点滴 ✨</div>
           </div>
-          <img id="set-ai-avatar-mini" src="assets/ai_avatar.jpg" alt="AI头像" title="点击进入 AI 服务配置" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);cursor:pointer;flex-shrink:0;" />
+          <img id="set-ai-avatar-mini" src="assets/ai/avatar.jpg" alt="AI头像" title="点击进入 AI 服务配置" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);cursor:pointer;flex-shrink:0;" />
         </div>
 
         <!-- Group 1: AI Companion Settings -->
@@ -480,7 +484,7 @@
       <div class="subpage-body" id="subpage-ai-body">
         <!-- Top Companion Intro Banner -->
         <div class="ai-cfg-banner">
-          <img id="cfg-banner-avatar" src="assets/ai_avatar.jpg" alt="AI头像" />
+          <img id="cfg-banner-avatar" src="assets/ai/avatar.jpg" alt="AI头像" />
           <div id="cfg-banner-text">配置后，沃玛会在你记账时温柔回应你，也能在聊天中直接帮你识别账单与复盘花销~</div>
         </div>
 
@@ -579,7 +583,7 @@
 
           <div id="persona-cfg-panel" style="margin-top:12px;">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-              <img id="cfg-avatar-preview" src="assets/ai_avatar.jpg" alt="AI头像" style="width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);flex-shrink:0;" />
+              <img id="cfg-avatar-preview" src="assets/ai/avatar.jpg" alt="AI头像" style="width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);flex-shrink:0;" />
               <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;">
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <label class="btn btn-soft" style="padding:7px 12px;font-size:12px;cursor:pointer;">
@@ -645,7 +649,7 @@
 
         <div class="support-qr-card support-qr-card-light">
           <div class="support-qr-image-wrap">
-            <img src="assets/support_qq_group.jpg" alt="沃玛记账 QQ 用户群二维码，群号 1054323144" loading="lazy" />
+            <img src="assets/support/qq_group.jpg" alt="沃玛记账 QQ 用户群二维码，群号 1054323144" loading="lazy" />
           </div>
           <div class="support-qr-caption">扫一扫二维码，加入群聊</div>
         </div>
@@ -666,7 +670,7 @@
           <p class="support-reward-subtitle">请作者吃顿拼好饭~</p>
           <div class="support-sticker">
             <span class="support-sticker-top">我很可爱</span>
-            <img src="assets/support_reward_mascot.jpg" alt="沃玛记账作者角色插画" />
+            <img src="assets/support/reward_mascot.jpg" alt="沃玛记账作者角色插画" />
             <span class="support-sticker-bottom">请给我小面包</span>
           </div>
         </div>
@@ -674,7 +678,7 @@
         <div class="support-card support-pay-card">
           <div class="support-pay-label">微信</div>
           <div class="support-pay-image-wrap">
-            <img src="assets/support_wechat_pay.jpg" alt="微信打赏二维码" loading="lazy" />
+            <img src="assets/support/wechat_pay.jpg" alt="微信打赏二维码" loading="lazy" />
           </div>
           <div class="support-pay-caption">使用微信扫一扫，感谢你的支持 ♡</div>
         </div>

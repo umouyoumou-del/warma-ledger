@@ -192,7 +192,7 @@
   window.__onNativeToast = showToast;
 
   function getAvatarSrc() {
-    return state.companion.customAvatar || 'assets/ai_avatar.jpg';
+    return state.companion.customAvatar || 'assets/ai/avatar.jpg';
   }
 
   function fmtMoney(val, signPrefix) {
@@ -1511,7 +1511,7 @@
 
   // ================= AI CHAT & CONVERSATIONAL BOOKKEEPING =================
   function renderChat() {
-    document.getElementById('btn-fab-add').style.margin = '0 auto';
+    document.getElementById('btn-fab-add').style.margin = '-6px auto 0';
     syncAvatars();
     const hasKey = !!(state.ai.apiKey || /127\.0\.0\.1|localhost|192\.168\./.test(state.ai.baseUrl || ''));
     const badge = document.getElementById('chat-model-badge');
@@ -3183,6 +3183,11 @@
     // Home actions
     document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
       state.theme.hideAmounts = !state.theme.hideAmounts;
+      if (state.theme.hideAmounts) {
+        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#show');
+      } else {
+        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#hide');
+      }
       saveState();
       refreshActiveView();
     });
@@ -3195,7 +3200,7 @@
     document.getElementById('home-companion-entry').addEventListener('click', () => {
       openModal(`${state.companion.name || '沃玛'} · 角色立绘预览`, () => `
         <div style="text-align:center;">
-          <img src="${escapeHtml(state.companion.customAvatar || 'assets/ai_avatar_full.jpg')}" style="max-width:100%;border-radius:18px;box-shadow:var(--shadow-md);" />
+          <img src="${escapeHtml(state.companion.customAvatar || 'assets/ai/avatar_full.jpg')}" style="max-width:100%;border-radius:18px;box-shadow:var(--shadow-md);" />
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
             <button class="btn btn-primary" id="btn-jump-chat">去和${escapeHtml(state.companion.name || '沃玛')}聊天记账</button>
           </div>
