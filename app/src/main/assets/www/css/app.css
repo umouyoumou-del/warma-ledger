@@ -1966,7 +1966,7 @@ input, textarea, select {
 
 .support-qq-number {
   margin-top: 3px;
-  font-size: 23px;
+  font-size: 20px;
   line-height: 1.2;
   font-weight: 900;
   color: var(--support-blue);
@@ -1977,7 +1977,7 @@ input, textarea, select {
 .support-copy-btn {
   border: none;
   height: 44px;
-  padding: 0 17px;
+  padding: 0 15px;
   border-radius: 14px;
   background: linear-gradient(135deg, #5CB9FF, #2F91E1);
   color: #fff;

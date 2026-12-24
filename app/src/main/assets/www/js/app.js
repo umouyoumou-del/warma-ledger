@@ -3599,6 +3599,13 @@
         copySupportText(SUPPORT_QQ_GROUP, copyQqBtn, document.getElementById('support-copy-label'));
       });
     }
+    
+    const toQqBtn = document.getElementById('btn-to-qq');
+    if (toQqBtn) {
+      toQqBtn.addEventListener('click', () => {
+        window.open("https://qm.qq.com/cgi-bin/qm/qr?k=_jnAV_g-uabj2LZrVFPKWwkIiZHMQB0U&jump_from=webapi&authKey=zHjLkrBWYnrV4SxEwHco6ZV4WKpwvx1Mxpi6Gn3xMPFaavqIDV+XxyKWBzl9ejEK", "_blank");
+      });
+    }
 
     document.getElementById('input-import-json').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
