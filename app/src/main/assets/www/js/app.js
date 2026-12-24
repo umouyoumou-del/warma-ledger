@@ -192,7 +192,7 @@
   window.__onNativeToast = showToast;
 
   function getAvatarSrc() {
-    return state.companion.customAvatar || 'assets/ai_avatar.jpg';
+    return state.companion.customAvatar || 'assets/ai/avatar.jpg';
   }
 
   function fmtMoney(val, signPrefix) {
@@ -322,6 +322,7 @@
       if (window.AndroidBridge && window.AndroidBridge.setSystemBars) {
         window.AndroidBridge.setSystemBars('#151316', '#201D22', false);
       }
+      
     } else {
       root.removeAttribute('data-theme-mode');
       root.style.setProperty('--bg', preset.bg);
@@ -1510,7 +1511,7 @@
 
   // ================= AI CHAT & CONVERSATIONAL BOOKKEEPING =================
   function renderChat() {
-    document.getElementById('btn-fab-add').style.margin = '0 auto';
+    document.getElementById('btn-fab-add').style.margin = '-6px auto 0';
     syncAvatars();
     const hasKey = !!(state.ai.apiKey || /127\.0\.0\.1|localhost|192\.168\./.test(state.ai.baseUrl || ''));
     const badge = document.getElementById('chat-model-badge');
@@ -3182,6 +3183,11 @@
     // Home actions
     document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
       state.theme.hideAmounts = !state.theme.hideAmounts;
+      if (state.theme.hideAmounts) {
+        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#show');
+      } else {
+        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#hide');
+      }
       saveState();
       refreshActiveView();
     });
@@ -3194,7 +3200,7 @@
     document.getElementById('home-companion-entry').addEventListener('click', () => {
       openModal(`${state.companion.name || '沃玛'} · 角色立绘预览`, () => `
         <div style="text-align:center;">
-          <img src="${escapeHtml(state.companion.customAvatar || 'assets/ai_avatar_full.jpg')}" style="max-width:100%;border-radius:18px;box-shadow:var(--shadow-md);" />
+          <img src="${escapeHtml(state.companion.customAvatar || 'assets/ai/avatar_full.jpg')}" style="max-width:100%;border-radius:18px;box-shadow:var(--shadow-md);" />
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
             <button class="btn btn-primary" id="btn-jump-chat">去和${escapeHtml(state.companion.name || '沃玛')}聊天记账</button>
           </div>
@@ -3591,6 +3597,13 @@
     if (copyQqBtn) {
       copyQqBtn.addEventListener('click', () => {
         copySupportText(SUPPORT_QQ_GROUP, copyQqBtn, document.getElementById('support-copy-label'));
+      });
+    }
+    
+    const toQqBtn = document.getElementById('btn-to-qq');
+    if (toQqBtn) {
+      toQqBtn.addEventListener('click', () => {
+        window.open("https://qm.qq.com/cgi-bin/qm/qr?k=_jnAV_g-uabj2LZrVFPKWwkIiZHMQB0U&jump_from=webapi&authKey=zHjLkrBWYnrV4SxEwHco6ZV4WKpwvx1Mxpi6Gn3xMPFaavqIDV+XxyKWBzl9ejEK", "_blank");
       });
     }
 
