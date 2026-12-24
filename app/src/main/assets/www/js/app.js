@@ -57,7 +57,7 @@
     if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
     return (n / 1048576).toFixed(2) + ' MB';
   }
-  const APP_VERSION_FALLBACK = '2.1.2';
+  const APP_VERSION_FALLBACK = '2.1.3';
   const GITHUB_REPO = 'umouyoumou-del/warma-ledger';
   const GITHUB_RELEASES_API = 'https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest';
   const GITHUB_REPO_URL = 'https://github.com/' + GITHUB_REPO;
@@ -537,6 +537,8 @@
 
   function renderHome() {
     document.getElementById('btn-fab-add').style.margin = '-32px auto 0';
+    const privUse = document.querySelector('#btn-toggle-privacy use');
+    if (privUse) privUse.setAttribute('href', state.theme.hideAmounts ? '#show' : '#hide');
     syncAvatars();
     const { year, month, ym } = getTargetYearMonth(homeMonthOffset);
     const todayStr = DATA.fmtDate(new Date());
@@ -3184,9 +3186,9 @@
     document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
       state.theme.hideAmounts = !state.theme.hideAmounts;
       if (state.theme.hideAmounts) {
-        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#show');
+        const u = document.querySelector('#btn-toggle-privacy use'); if (u) u.setAttribute('href', '#show');
       } else {
-        document.querySelector('.icon-btn use').setAttribute('href', 'assets/icons.svg#hide');
+        const u = document.querySelector('#btn-toggle-privacy use'); if (u) u.setAttribute('href', '#hide');
       }
       saveState();
       refreshActiveView();
@@ -3603,7 +3605,7 @@
     const toQqBtn = document.getElementById('btn-to-qq');
     if (toQqBtn) {
       toQqBtn.addEventListener('click', () => {
-        window.open("https://qm.qq.com/cgi-bin/qm/qr?k=_jnAV_g-uabj2LZrVFPKWwkIiZHMQB0U&jump_from=webapi&authKey=zHjLkrBWYnrV4SxEwHco6ZV4WKpwvx1Mxpi6Gn3xMPFaavqIDV+XxyKWBzl9ejEK", "_blank");
+        openExternalUrl("https://qm.qq.com/cgi-bin/qm/qr?k=_jnAV_g-uabj2LZrVFPKWwkIiZHMQB0U&jump_from=webapi&authKey=zHjLkrBWYnrV4SxEwHco6ZV4WKpwvx1Mxpi6Gn3xMPFaavqIDV+XxyKWBzl9ejEK");
       });
     }
 

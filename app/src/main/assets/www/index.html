@@ -8,6 +8,38 @@
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <symbol id="search" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="9" cy="9" r="6"/>
+      <line x1="13" y1="13" x2="19" y2="19"/>
+    </symbol>
+    <symbol id="show" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="11" cy="11" r="3"/>
+      <path d="M 2 11.5 q 9 -13 18 0 M 2 10.5 q 9 13 18 0"/>
+    </symbol>
+    <symbol id="hide" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5">
+      <circle cx="11" cy="11" r="3"/>
+      <path d="M 2 11.5 q 9 -13 18 0 M 2 10.5 q 9 13 18 0"/>
+      <line x1="3" y1="3" x2="19" y2="19"/>
+    </symbol>
+    <symbol id="account" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="1.854" y="5" width="17.446" height="12" rx="2"/>
+      <line x1="1.854" y1="9" x2="18.446" y2="9" stroke-width="2"/>
+    </symbol>
+    <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="13" height="13" rx="2"/>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+    </symbol>
+    <symbol id="to" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="2" y1="7" x2="9.5" y2="7"/>
+      <line x1="2" y1="7" x2="2" y2="22"/>
+      <line x1="2" y1="22" x2="17" y2="22"/>
+      <line x1="17" y1="22" x2="17" y2="12.5"/>
+      <line x1="7.5" y1="16.5" x2="22" y2="2"/>
+      <line x1="22" y1="2" x2="11" y2="2"/>
+      <line x1="22" y1="2" x2="22" y2="13"/>
+    </symbol>
+  </svg>
   <div id="app">
     <div class="tab-views">
       <!-- TAB 1: HOME / DASHBOARD -->
@@ -28,17 +60,17 @@
           <div class="header-actions">
             <button class="icon-btn" id="btn-toggle-privacy" title="隐藏/显示金额">
               <svg width="22" height="22" aria-hidden="true">
-                <use href="assets/icons.svg#hide"></use>
+                <use href="#hide"></use>
               </svg>
             </button>
             <button class="icon-btn" id="btn-open-search" title="搜索账单">
-              <SVG width="22" height="22" aria-hidden="true">
-                <use href="assets/icons.svg#search"></use>
+              <svg width="22" height="22" aria-hidden="true">
+                <use href="#search"></use>
               </svg>
             </button>
             <button class="icon-btn" id="btn-open-accounts" title="账户中心">              
               <svg width="22" height="22" aria-hidden="true">
-                <use href="assets/icons.svg#account"></use>
+                <use href="#account"></use>
               </svg>
             </button>
           </div>
@@ -279,7 +311,7 @@
         <div class="card" style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
           <img src="assets/app_icon.png" alt="APP图标" style="width:56px;height:56px;border-radius:16px;box-shadow:var(--shadow-sm);object-fit:cover;background:#fff;flex-shrink:0;" />
           <div style="flex:1;min-width:0;">
-            <div style="font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:6px;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v2.1.2</span></div>
+            <div style="font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:6px;">沃玛记账 <span id="set-app-version-badge" style="font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:99px;">v2.1.3</span></div>
             <div id="set-companion-summary" style="font-size:12px;color:var(--text-sec);margin-top:3px;">沃玛正在陪你温柔记录每一笔生活点滴 ✨</div>
           </div>
           <img id="set-ai-avatar-mini" src="assets/ai/avatar.jpg" alt="AI头像" title="点击进入 AI 服务配置" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--primary);cursor:pointer;flex-shrink:0;" />
@@ -433,7 +465,7 @@
             <div style="flex:1;min-width:0;">
               <div style="display:flex;align-items:center;gap:7px;">
                 <span class="setting-label">检查应用更新</span>
-                <span id="set-current-ver" class="status-mini-pill" style="color:var(--primary);background:var(--primary-soft);">v2.1.2</span>
+                <span id="set-current-ver" class="status-mini-pill" style="color:var(--primary);background:var(--primary-soft);">v2.1.3</span>
               </div>
               <div class="setting-desc" id="update-status-text">上次检查：尚未检查</div>
             </div>
@@ -643,14 +675,14 @@
           </div>
           <button class="support-copy-btn" id="btn-copy-qq" type="button" aria-label="复制 QQ 群号">
             <svg width="17" height="17" aria-hidden="true">
-              <use href="assets/icons.svg#copy"></use>
+              <use href="#copy"></use>
             </svg>
           </button>
           <button class="support-copy-btn" id="btn-to-qq" type="button" aria-label="跳转 QQ 群">
             <svg width="17" height="17" aria-hidden="true">
-              <use href="assets/icons.svg#to"></use>
+              <use href="#to"></use>
             </svg>
-            <span id="support-copy-label">跳转</span>
+            <span id="support-to-label">跳转</span>
           </button>
         </div>
 

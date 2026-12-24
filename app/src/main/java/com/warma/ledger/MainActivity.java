@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
             if (info != null && info.versionName != null) return info.versionName;
         } catch (Exception ignored) {
         }
-        return "2.1.2";
+        return "2.1.3";
     }
 
     private void accumDirStats(File dir, long[] acc) {
@@ -200,8 +200,8 @@ public class MainActivity extends Activity {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             JSONObject obj = new JSONObject();
-            obj.put("versionName", info != null && info.versionName != null ? info.versionName : "2.1.2");
-            obj.put("versionCode", info != null ? info.versionCode : 5);
+            obj.put("versionName", info != null && info.versionName != null ? info.versionName : "2.1.3");
+            obj.put("versionCode", info != null ? info.versionCode : 6);
             obj.put("sdkInt", Build.VERSION.SDK_INT);
             obj.put("release", Build.VERSION.RELEASE != null ? Build.VERSION.RELEASE : "");
             obj.put("brand", Build.BRAND != null ? Build.BRAND : "");

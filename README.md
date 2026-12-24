@@ -22,10 +22,10 @@
 
 ## 版本与下载
 
-当前仓库版本：**v2.1.2**（`versionCode 5`，支持 Android 7.0+）；最新已发布版本为 v2.1.1。
+当前仓库版本：**v2.1.3**（`versionCode 6`，支持 Android 7.0+）；最新已发布版本为 v2.1.3。
 
 - Releases 页面：<https://github.com/umouyoumou-del/warma-ledger/releases>
-- 安装包资源（最新发布）：`warma-ledger-v2.1.1.apk`
+- 安装包资源（最新发布）：`warma-ledger-v2.1.3.apk`
 - 应用包名：`com.warma.ledger`
 
 ## 自动更新说明
